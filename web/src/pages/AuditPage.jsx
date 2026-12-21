@@ -30,6 +30,8 @@ const ACTION_LABELS = {
   'dispatcher.create': 'สร้างผู้ดูแล',
   'dispatcher.update': 'แก้ไขผู้ดูแล',
   'dispatcher.delete': 'ลบผู้ดูแล',
+  'region_change.self': 'ย้ายพื้นที่',
+  // Pre-self-service approval flow; kept so older log entries still read correctly.
   'region_change.request': 'ขอย้ายพื้นที่',
   'region_change.approved': 'อนุมัติย้ายพื้นที่',
   'region_change.rejected': 'ปฏิเสธย้ายพื้นที่',
@@ -59,7 +61,7 @@ const CATEGORY_LABELS = {
   fire: 'จุดไฟ',
   officer: 'เจ้าหน้าที่',
   dispatcher: 'ผู้ดูแล',
-  region_change: 'คำขอย้ายพื้นที่',
+  region_change: 'ย้ายพื้นที่',
   settings: 'การตั้งค่า',
   auth: 'บัญชีผู้ใช้',
   test: 'โหมดทดสอบ',
@@ -101,6 +103,11 @@ function summarize(item, names = {}) {
     if ('division' in d) parts.push(`เปลี่ยนสังกัด: ${d.previous_division ? `${d.previous_division} → ` : ''}${d.division ?? '—'}`)
     return parts
   }
+  // "<label>: name (username)" header naming who an *.update entry edited; [] when the row predates it.
+  const target = (label, name, username) => {
+    const who = [name, username && `(${username})`].filter(Boolean).join(' ')
+    return who ? [`${label}: ${who}`] : []
+  }
 
   switch (item.action) {
     case 'fire.ingest': {
@@ -124,6 +131,7 @@ function summarize(item, names = {}) {
       return `${d.name ?? ''}`.trim()
     case 'fire.cancel_booking':
       return `ยกเลิกจุดไฟ ${d.name ?? ''}${d.officer_name ? ` ของ ${d.officer_name}` : ''}`.trim()
+    case 'region_change.self':
     case 'region_change.request':
       return `${arrowFrom(d.previous_province_path)}${prov(d.province_path)}`
     case 'region_change.approved':
@@ -151,15 +159,16 @@ function summarize(item, names = {}) {
     case 'dispatcher.delete':
       return entity('ผู้ดูแล', d.region_path)
     case 'dispatcher.update': {
-      const parts = renameParts()
-      if (d.region_path) parts.push(`ย้ายพื้นที่: ${prov(d.region_path)}`)
+      const parts = [...target('ผู้ดูแล', d.dispatcher_name, d.dispatcher_username), ...renameParts()]
+      if (d.region_path) parts.push(`ย้ายพื้นที่: ${arrowFrom(d.previous_region_path)}${prov(d.region_path)}`)
       if (d.password_changed) parts.push('รีเซ็ตรหัสผ่าน')
       return parts.join('\n')
     }
     case 'officer.update': {
-      const parts = renameParts()
+      // Older rows carry officer_name only on password resets, or nothing.
+      const parts = [...target('เจ้าหน้าที่', d.officer_name, d.officer_username), ...renameParts()]
       if (d.province_path) parts.push(`ย้ายไป: ${arrowFrom(d.previous_province_path)}${prov(d.province_path)}`)
-      if (d.password_changed) parts.push(`รีเซ็ตรหัสผ่าน${d.officer_name ? `: ${d.officer_name}` : ''}`)
+      if (d.password_changed) parts.push('รีเซ็ตรหัสผ่าน')
       return parts.join('\n')
     }
     // Actions with no dedicated formatter (e.g. auth.login, officer.online/offline) show '—' via the caller's `|| '—'`.
@@ -185,7 +194,7 @@ export default function AuditPage() {
   const [action, setAction] = useState('') // string: selected category filter ('' = all)
   const [onDate, setOnDate] = useState('') // string: 'YYYY-MM-DD' date filter from the date input
   const [actorInput, setActorInput] = useState('') // string: live text of the actor search box (uncommitted)
-  const [actor, setActor] = useState('') // string: committed actor filter, applied on submit/blur
+  const [actor, setActor] = useState('') // string: committed search (actor name/username or detail), applied on submit/blur
   const [reload, setReload] = useState(0) // number: bumped to force-retrigger the fetch effect (manual "refresh")
   // The server returns the drill's own log while Test mode is on; refetch when it flips.
   const testMode = useTestMode().enabled
@@ -204,7 +213,7 @@ export default function AuditPage() {
       offset: String(page * PAGE_SIZE),
     })
     if (action) params.set('action', action)
-    if (actor) params.set('actor', actor)
+    if (actor) params.set('q', actor)
     if (onDate) {
       // Converts the local-date input into a [start-of-day, +24h) UTC ISO range for the API.
       const start = new Date(`${onDate}T00:00:00`)
@@ -276,10 +285,10 @@ export default function AuditPage() {
                 <input
                   type="text"
                   value={actorInput}
-                  title="ค้นหาด้วยชื่อผู้ใช้หรือผู้กระทำ"
+                  title="ค้นหาด้วยชื่อผู้กระทำ ชื่อผู้ใช้ หรือรายละเอียด"
                   onChange={(e) => setActorInput(e.target.value)}
                   onBlur={() => { setActor(actorInput.trim()); setPage(0) }}
-                  placeholder="ค้นหาด้วยชื่อผู้ใช้หรือผู้กระทำ…"
+                  placeholder="ค้นหาชื่อ หรือรายละเอียด…"
                   autoComplete="off"
                   className={`${INPUT_CLS} flex-1 min-w-0 text-accent`}
                 />
@@ -332,6 +341,7 @@ export default function AuditPage() {
                         </td>
                         <td className="px-3 py-2.5 align-top text-sm text-gray-500 font-light break-all">
                           {/* 'system' is the synthetic actor username for automated jobs (e.g. satellite ingest) */}
+                          {item.actor_name && <span className="block text-gray-700 font-normal">{item.actor_name}</span>}
                           {item.actor_username === 'system' ? 'ระบบ' : item.actor_username}
                         </td>
                         <td className="px-3 py-2.5 align-top text-sm text-gray-500 font-light whitespace-pre-line wrap-break-word">
@@ -358,7 +368,7 @@ export default function AuditPage() {
                           </span>
                         }
                         rows={[
-                          { label: 'ผู้กระทำ', value: item.actor_username === 'system' ? 'ระบบ' : item.actor_username },
+                          { label: 'ผู้กระทำ', value: item.actor_username === 'system' ? 'ระบบ' : <>{item.actor_name && <span className="block">{item.actor_name}</span>}{item.actor_username}</> },
                           { label: 'เวลา', value: formatEventTime(item.at) },
                         ]}
                       >

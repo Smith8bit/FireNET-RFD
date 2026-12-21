@@ -188,6 +188,9 @@ async def lifespan(app: FastAPI):
                 "appointed boolean NOT NULL DEFAULT false"
             )
         )
+        await conn.execute(
+            text("ALTER TABLE field_officers ADD COLUMN IF NOT EXISTS appointed_by text")
+        )
         # One-time backfill for the officer_name column just added above: copies the officer's
         # current name onto existing resolution rows so historical records display a name even
         # though the column didn't exist when they were created. Guarded by IS NULL so it's
@@ -200,12 +203,6 @@ async def lifespan(app: FastAPI):
         )
         await conn.execute(text(_AUDIT_BLOCK_FN_SQL))
         await conn.execute(text(_AUDIT_BLOCK_TRIGGER_SQL))
-        await conn.execute(
-            text(
-                "CREATE UNIQUE INDEX IF NOT EXISTS ix_region_change_one_pending "
-                "ON region_change_requests (user_id) WHERE status = 'pending'"
-            )
-        )
         # Test mode's mirror tables live in their own schema; production tables are
         # only read here (as the LIKE template), never altered.
         if settings.TEST_MODE_ALLOWED:

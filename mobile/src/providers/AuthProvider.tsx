@@ -27,6 +27,8 @@ export type AuthUser = {
   is_admin: boolean
   is_field_officer: boolean
   home: Home
+  /** Code of the officer's current province; absent in profiles cached by older builds. */
+  province_code?: string | null
 }
 
 export type Province = { id: string; code: string; name_th: string; name_en: string | null; path: string }

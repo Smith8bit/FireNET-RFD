@@ -104,4 +104,9 @@ export const errorText = (code) =>
 export const INPUT_CLS = 'w-full min-w-0 min-h-11 border border-gray-200 rounded-lg px-3 py-1.5 text-base md:text-sm'
 export const SELECT_CLS = 'w-full min-w-0 min-h-11 border border-gray-200 rounded-lg px-2 py-1.5 text-base md:text-sm text-gray-700'
 
+// Labelled form fields (officer/admin editors): mini label above a shorter box.
+export const FIELD_LABEL_CLS = 'block mb-0.5 pl-1 text-xs font-medium text-gray-500'
+export const FIELD_INPUT_CLS = 'w-full min-w-0 h-9 border border-gray-200 rounded-lg px-3 text-base md:text-sm'
+export const FIELD_SELECT_CLS = 'w-full min-w-0 h-9 border border-gray-200 rounded-lg px-2 text-base md:text-sm text-gray-700'
+
 export const THEAD_CLS = 'sticky top-0 bg-foreground z-10 [&_th]:shadow-[inset_0_-1px_0_#d1d5db]'

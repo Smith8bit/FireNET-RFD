@@ -1,10 +1,9 @@
 """
 Fire booking (reserve/release) and leaderboard endpoints for field officers.
 
-An officer can self-assign (reserve) one active fire at a time. Dispatcher-appointed
-fires cannot be self-cancelled — only a dispatcher may release them — to ensure
-command intent is respected. The leaderboard ranks monthly resolved fires within
-the officer's region subtree.
+An officer can self-assign (reserve) one active fire at a time, and may release it
+whether self-booked or dispatcher-appointed. The leaderboard ranks monthly resolved
+fires within the officer's region subtree.
 """
 
 from datetime import datetime, timezone
@@ -48,8 +47,7 @@ async def reserve_fire(
     Setting `body.fire_id` to a UUID books that fire; setting it to None releases
     the current booking. The endpoint enforces a multi-step state machine:
 
-    Release rules:
-      - Appointed fires (dispatcher-assigned) cannot be self-released.
+    Release: any held booking (self-booked or appointed) can be released.
 
     Booking rules:
       - Officer must be active (online).
@@ -72,17 +70,12 @@ async def reserve_fire(
         FireDetail of the newly booked fire, or None on release.
 
     Raises:
-        HTTPException(403): Appointed fire self-cancel attempt, or out-of-region.
+        HTTPException(403): Out-of-region.
         HTTPException(404): Fire not found.
         HTTPException(409): Officer offline, fire resolved, officer double-booked, or race condition.
     """
     fo = await get_field_officer(user, session)
     fire = None
-    # Block self-cancel when a dispatcher explicitly appointed this officer.
-    if body.fire_id is None and fo.fire_id is not None and fo.appointed:
-        raise HTTPException(
-            status.HTTP_403_FORBIDDEN, "appointed fire, dispatcher-only cancel"
-        )
     if body.fire_id is not None:
         if not fo.active:
             raise HTTPException(status.HTTP_409_CONFLICT, "officer offline")
@@ -167,7 +160,11 @@ async def my_reserved_fire(
     if fo.fire_id is None:
         return None
     fire = await session.get(Firespot, fo.fire_id)
-    return build_fire_detail(fire, appointed=fo.appointed) if fire is not None else None
+    return (
+        build_fire_detail(fire, appointed=fo.appointed, appointed_by=fo.appointed_by)
+        if fire is not None
+        else None
+    )
 
 
 @router.get("/me/leaderboard")

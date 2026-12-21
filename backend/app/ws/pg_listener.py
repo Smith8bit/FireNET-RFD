@@ -59,6 +59,11 @@ DROP TRIGGER IF EXISTS firenet_notify_user ON "user";
 CREATE TRIGGER firenet_notify_user
     AFTER INSERT OR UPDATE OR DELETE ON "user"
     FOR EACH STATEMENT EXECUTE FUNCTION firenet_notify_change();
+-- Officer province moves (self-service or admin) refresh admin officer lists like a user change.
+DROP TRIGGER IF EXISTS firenet_notify_user_regions ON user_regions;
+CREATE TRIGGER firenet_notify_user_regions
+    AFTER INSERT OR UPDATE OR DELETE ON user_regions
+    FOR EACH STATEMENT EXECUTE FUNCTION firenet_notify_change('user');
 """
 
 # Same notifications for the Test-mode mirror tables (db_control/test_mode.py), using

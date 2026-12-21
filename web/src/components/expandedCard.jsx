@@ -208,25 +208,33 @@ export default function ExpandedCard({ fire, officers }) {
                             {fire.holder_name || 'ยังไม่มีเจ้าหน้าที่'}
                         </dd>
                     </div>
+                    {fire.appointed && fire.appointed_by && (
+                        <div className="flex justify-between gap-2">
+                            <dt className="min-w-fit shrink-0 text-gray-500">มอบหมายโดย</dt>
+                            <dd className="text-gray-900 font-medium text-right">{fire.appointed_by}</dd>
+                        </div>
+                    )}
                 </dl>
-                {canCancel && (
-                    <button
-                        type="button"
-                        disabled={cancelling}
-                        onClick={cancelBooking}
-                        className="mt-3 w-full py-2 text-sm font-medium text-red-600 border-2 border-red-200 hover:bg-red-50 rounded-lg disabled:opacity-50 transition-colors"
-                    >
-                        {cancelling ? 'กำลังยกเลิก…' : 'ยกเลิกการจอง'}
-                    </button>
-                )}
+                {(canCancel || canMarkFalse || canCancelFalse) && (
+                <div className="mt-3 flex gap-2">
                 {canMarkFalse && (
                     <button
                         type="button"
                         disabled={markingFalse}
                         onClick={markFalse}
-                        className="mt-3 w-full py-2 text-sm font-medium text-slate-600 border-2 border-slate-200 hover:bg-slate-50 rounded-lg disabled:opacity-50 transition-colors"
+                        className="flex-1 py-2 text-sm font-medium text-slate-600 border-2 border-slate-200 hover:bg-slate-50 rounded-lg disabled:opacity-50 transition-colors"
                     >
                         {markingFalse ? 'กำลังดำเนินการ…' : 'แจ้งว่าไม่ใช่ไฟ'}
+                    </button>
+                )}
+                {canCancel && (
+                    <button
+                        type="button"
+                        disabled={cancelling}
+                        onClick={cancelBooking}
+                        className="flex-1 py-2 text-sm font-medium text-white bg-red-600 border-2 border-red-600 hover:bg-red-700 hover:border-red-700 rounded-lg disabled:opacity-50 transition-colors"
+                    >
+                        {cancelling ? 'กำลังยกเลิก…' : 'ยกเลิกการจอง'}
                     </button>
                 )}
                 {canCancelFalse && (
@@ -234,10 +242,12 @@ export default function ExpandedCard({ fire, officers }) {
                         type="button"
                         disabled={cancellingFalse}
                         onClick={cancelFalse}
-                        className="mt-3 w-full py-2 text-sm font-medium text-primary border-2 border-flame hover:bg-flame-light rounded-lg disabled:opacity-50 transition-colors"
+                        className="flex-1 py-2 text-sm font-medium text-primary border-2 border-flame hover:bg-flame-light rounded-lg disabled:opacity-50 transition-colors"
                     >
                         {cancellingFalse ? 'กำลังดำเนินการ…' : 'ยกเลิกสถานะไม่ใช่ไฟ'}
                     </button>
+                )}
+                </div>
                 )}
             </div>
 

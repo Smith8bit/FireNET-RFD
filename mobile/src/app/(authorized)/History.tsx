@@ -1,3 +1,4 @@
+import Toaster from '@/components/Toaster'
 import { api, getToken } from '@/lib/api'
 import { shadows } from '@/lib/theme'
 import { toast } from '@/lib/toastStore'
@@ -221,6 +222,8 @@ export default function History() {
             </Pressable>
           )}
         </View>
+        {/* The root toast overlay sits under this native modal window, so the save result toasts render here. */}
+        <Toaster />
       </Modal>
     </SafeAreaView>
   )

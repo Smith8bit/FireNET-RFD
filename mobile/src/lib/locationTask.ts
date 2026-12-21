@@ -34,6 +34,18 @@ TaskManager.defineTask<LocationData>(LOCATION_TASK, async ({ data, error }) => {
 })
 
 /**
+ * Makes sure foreground location is granted, asking only if it isn't yet.
+ * Android's request call opens a hidden system screen even when permission is already
+ * granted, which makes the status bar flash, so the current status is checked first.
+ * @returns true if foreground location permission is granted.
+ */
+export async function ensureForegroundLocation(): Promise<boolean> {
+  const current = await Location.getForegroundPermissionsAsync()
+  if (current.status === 'granted') return true
+  return (await Location.requestForegroundPermissionsAsync()).status === 'granted'
+}
+
+/**
  * Requests location permissions and starts background tracking.
  * @param intervalMs - minimum time between location updates sent to the server.
  * @returns true if tracking is running (or already was); false if the user
@@ -42,9 +54,13 @@ TaskManager.defineTask<LocationData>(LOCATION_TASK, async ({ data, error }) => {
  * still deliver updates while foregrounded without it).
  */
 export async function startBackgroundLocation(intervalMs: number): Promise<boolean> {
-  const fg = await Location.requestForegroundPermissionsAsync()
-  if (fg.status !== 'granted') return false
-  await Location.requestBackgroundPermissionsAsync().catch(() => {})
+  if (!(await ensureForegroundLocation())) return false
+  // Same check-first rule as ensureForegroundLocation; also skips the request once the user
+  // refused it for good, since re-asking then can't succeed and only flickers the screen.
+  const bg = await Location.getBackgroundPermissionsAsync().catch(() => null)
+  if (bg && bg.status !== 'granted' && bg.canAskAgain) {
+    await Location.requestBackgroundPermissionsAsync().catch(() => {})
+  }
 
   if (await hasStarted()) return true // idempotent: avoid double-registering the task
   await Location.startLocationUpdatesAsync(LOCATION_TASK, {

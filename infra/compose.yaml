@@ -9,6 +9,7 @@ services:
   db:
     image: postgis/postgis:17-3.4-alpine
     container_name: firenet-postgres
+    restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-firenet}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
@@ -25,6 +26,7 @@ services:
   minio:
     image: minio/minio:latest
     container_name: firenet-minio
+    restart: unless-stopped
     command: server /data --console-address ":9001"
     environment:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:-firenet}
@@ -41,6 +43,8 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      minio:
+        condition: service_started
     networks: [internal, edge]
     # mount the FCM key in at a fixed path (FCM_CREDENTIALS_FILE in .env must match)
     volumes:

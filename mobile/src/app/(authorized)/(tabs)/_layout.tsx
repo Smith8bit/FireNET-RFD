@@ -3,7 +3,6 @@ import { useFireStore } from '@/stores/fireStore'
 import { Ionicons } from '@expo/vector-icons'
 import { Tabs } from 'expo-router'
 import { Text, View } from 'react-native'
-import { useReducedMotion } from 'react-native-reanimated'
 
 const TAB_BAR_HEIGHT = 80
 // Height of the Test-mode strip; the tab bar grows by this much so the strip sits
@@ -21,7 +20,6 @@ const TEST_AMBER = '#FBBF24'
  * @returns the configured `Tabs` navigator; screen order below determines tab order
  */
 export default function TabsLayout() {
-  const reducedMotion = useReducedMotion()
   const testMode = useFireStore((s) => s.testMode)
   return (
     <View style={{ flex: 1 }}>
@@ -29,7 +27,11 @@ export default function TabsLayout() {
         backBehavior="history"
         screenOptions={{
           headerShown: false,
-          animation: reducedMotion ? 'none' : 'fade',
+          // ponytail: no tab fade. Its opacity and screen attach/detach run off an Animated value
+          // that restarts whenever this navigator re-renders (e.g. the map's reload refreshing the
+          // profile); interrupted mid-switch, it left Settings at opacity 0 = blank grey screen.
+          // Re-enable 'fade' only once bottom-tabs stops restarting it on re-render.
+          animation: 'none',
           tabBarActiveTintColor: colors.primary,
           tabBarInactiveTintColor: colors.gray400,
           tabBarLabelStyle: { fontFamily: fonts.medium, fontSize: 12 },

@@ -13,9 +13,9 @@ import {
   Keyboard,
   Linking,
   Platform,
+  Pressable,
   ScrollView,
   Text,
-  TouchableOpacity,
   View,
 } from 'react-native'
 
@@ -45,8 +45,7 @@ function useKeyboardHeight() {
 /**
  * Detail screen for the fire the current officer has reserved: shows fire
  * info, lets them navigate to it, resolve it (with evidence) or report it as
- * a false alarm, or cancel their reservation (self-assigned only — fires
- * appointed by an admin cannot be cancelled by the officer).
+ * a false alarm, or cancel their reservation or admin appointment.
  *
  * @returns an empty-state placeholder when nothing is reserved, otherwise the fire detail + action UI
  */
@@ -165,7 +164,10 @@ export default function Firespot() {
       <StatusBar style="dark" />
       <View className="mb-2 flex-row items-center bg-secondary p-3 rounded-full">
         <Ionicons name="flame-outline" size={28} color={'#FFFFFF'} />
-        <Text className="ml-2 shrink text-xl font-sans-semibold text-white">{reservedFire.name}</Text>
+        {/* numberOfLines + simple break strategy on one-line labels: Android's default highQuality breaker can measure
+            a label slightly narrower than it draws, so the last Thai word (e.g. "ไฟ" in "ไม่ใช่ไฟ") wraps onto a clipped
+            second line and vanishes. */}
+        <Text className="ml-2 shrink text-xl font-sans-semibold text-white" numberOfLines={1} textBreakStrategy="simple">{reservedFire.name}</Text>
 
         <View
           className={`ml-auto flex-row items-center gap-1 self-start rounded-full px-3 py-1.5 ${
@@ -179,6 +181,7 @@ export default function Firespot() {
           />
           <Text
             className={`text-sm font-sans-semibold ${reservedFire.appointed ? 'text-white' : 'text-indigo-500'}`}
+            numberOfLines={1} textBreakStrategy="simple"
           >
             {reservedFire.appointed ? 'มอบหมายโดยผู้ดูแล' : 'จอง'}
           </Text>
@@ -187,6 +190,9 @@ export default function Firespot() {
       </View>
 
       <View className="bg-foreground p-2" >
+        {reservedFire.appointed && reservedFire.appointed_by && (
+          <Row label="มอบหมายโดย" value={reservedFire.appointed_by} />
+        )}
         <Row label="ตรวจพบเมื่อ" value={formatDetectedAt(reservedFire.detected_at)} />
         <Row label="ประเภท" value={reservedFire.type} />
         <Row label="ตำบล" value={reservedFire.tumboon} />
@@ -199,60 +205,51 @@ export default function Firespot() {
         />
       </View>
 
-      <View className='mt-4 flex-1 gap-3'>
-        <TouchableOpacity
-          className="flex-row items-center justify-center rounded-full bg-blue-400 py-4"
+      {/* Two-row action area: resolve gets its own full-width row as the biggest target; navigate, false
+          report and cancel share the row below in equal thirds. Heights are in px because NativeWind's
+          native rem is 14px (h-12 would be 42px, not 48px). */}
+      <Pressable
+        className={`active:opacity-70 mt-4 h-[52px] flex-row items-center justify-center gap-1.5 rounded-full ${!online ? 'bg-gray-300' : 'bg-success'}`}
+        disabled={!online}
+        onPress={openResolveForm}
+      >
+        <Ionicons name="checkmark-circle-outline" size={20} color="#ffffff" />
+        <Text className="text-md font-sans-semibold text-white" numberOfLines={1} textBreakStrategy="simple">ดับไฟแล้ว</Text>
+      </Pressable>
+
+      <View className="mt-2 flex-row gap-2">
+        <Pressable
+          className="active:opacity-70 h-[48px] flex-1 flex-row items-center justify-center gap-1.5 rounded-xl bg-blue-400"
           onPress={navigate}
         >
-          <Ionicons name="navigate" size={20} color="#ffffff" />
-          <Text className="ml-2 text-md font-sans-semibold text-white">นำทางด้วย Google Maps</Text>
-        </TouchableOpacity>
+          <Ionicons name="navigate" size={18} color="#ffffff" />
+          <Text className="text-sm font-sans-semibold text-white" numberOfLines={1} textBreakStrategy="simple">นำทาง</Text>
+        </Pressable>
 
-        <TouchableOpacity
-          className={`flex-row items-center justify-center rounded-xl py-4 ${!online ? 'bg-gray-300' : 'bg-success'}`}
+        <Pressable
+          className={`active:opacity-70 h-[48px] flex-1 flex-row items-center justify-center gap-1.5 rounded-xl border-2 bg-foreground ${!online ? 'border-gray-200' : 'border-gray-300'}`}
           disabled={!online}
-          onPress={openResolveForm}
+          onPress={openFalseForm}
         >
-          <Ionicons name="checkmark-circle-outline" size={20} color="#ffffff" />
-          <Text className="ml-2 text-md font-sans-semibold text-white">ดับไฟแล้ว</Text>
-        </TouchableOpacity>
+          <Ionicons name="close-circle-outline" size={18} color={online ? colors.gray500 : colors.gray300} />
+          <Text className={`text-sm font-sans-semibold ${!online ? 'text-gray-300' : 'text-gray-500'}`} numberOfLines={1} textBreakStrategy="simple">ไม่ใช่ไฟ</Text>
+        </Pressable>
 
-        <View className='flex-row justify-between'>
-          <TouchableOpacity
-            className={` flex-row items-center justify-center rounded-xl border-2 bg-foreground py-3.5 ${!online ? 'border-gray-200' : 'border-gray-300'} ${!reservedFire.appointed ? 'w-64': 'w-full'}`}
-            disabled={!online}
-            onPress={openFalseForm}
-          >
-            <Ionicons name="close-circle-outline" size={20} color={online ? colors.gray500 : colors.gray300} />
-            <Text className={`ml-2 text-md font-sans-semibold ${!online ? 'text-gray-300' : 'text-gray-500'}`}>
-              ไม่ใช่ไฟ
-            </Text>
-          </TouchableOpacity>
-
-          {/* Cancelling is only offered for self-reserved fires; admin-appointed assignments must stay with the officer. */}
-          {!reservedFire.appointed && (
-            <TouchableOpacity
-              className={`flex-row items-center justify-center rounded-xl border-2 w-1/3 bg-foreground py-3.5 ${!online ? 'border-gray-200' : 'border-destructive'} `}
-              onPress={confirmCancel}
-              disabled={cancelling || !online}
-            >
-              {!cancelling && (
-                <Ionicons name="arrow-undo-outline" size={20} color={!online ? colors.gray300 : colors.destructive } />
-              )}
-              <Text className={`ml-2 text-md font-sans-semibold  ${!online ? 'text-gray-300' : 'text-destructive'}`}>
-                {cancelling ? 'กำลังยกเลิก…' : 'ยกเลิก'}
-              </Text>
-            </TouchableOpacity>
-          )}
-        </View>
-
+        <Pressable
+          className={`active:opacity-70 h-[48px] flex-1 flex-row items-center justify-center gap-1.5 rounded-xl ${!online ? 'bg-gray-200' : 'bg-destructive'}`}
+          disabled={cancelling || !online}
+          onPress={confirmCancel}
+        >
+          <Ionicons name="arrow-undo-outline" size={18} color="#ffffff" />
+          <Text className="text-sm font-sans-semibold text-white" numberOfLines={1} textBreakStrategy="simple">{cancelling ? 'ยกเลิก…' : 'ยกเลิก'}</Text>
+        </Pressable>
       </View>
 
-      <Text className="mt-3 text-center text-xs font-head text-gray-500">
-        {online
-          ? 'จองได้ครั้งละ 1 จุดไฟ หากไฟถูกหมอบหมายให้ไม่สามารถยกเลิกได้'
-          : 'คุณอยู่ในสถานะออฟไลน์ ต้องออนไลน์ก่อนจึงจะบันทึกผลได้'}
-      </Text>
+      {!online && (
+        <Text className="mt-3 text-center text-xs font-head text-gray-500">
+          คุณอยู่ในสถานะออฟไลน์ ต้องออนไลน์ก่อนจึงจะบันทึกผลได้
+        </Text>
+      )}
 
       <ResolveEvidenceForm
         visible={formVisible}

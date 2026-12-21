@@ -31,7 +31,6 @@ VIEW_PERMS = frozenset(
         "fires.view",
         "fires.history",
         "officers.view",
-        "region_requests.view",
         "dispatchers.view",
     }
 )
@@ -41,7 +40,6 @@ ACTION_PERMS = frozenset(
         "officer.manage",
         "fire.appoint",
         "fire.false",
-        "region_request.decide",
         "dispatcher.manage",
     }
 )
@@ -55,8 +53,6 @@ IMPLIES = {
     "officer.manage": frozenset({"officers.view"}),
     "fire.appoint": frozenset({"officers.view", "fires.view"}),
     "fire.false": frozenset({"fires.view"}),
-    "region_requests.view": frozenset({"officers.view"}),
-    "region_request.decide": frozenset({"region_requests.view", "officers.view"}),
     "dispatcher.manage": frozenset({"dispatchers.view"}),
 }
 
@@ -67,12 +63,10 @@ PRESETS = {
         {
             "fires.view",
             "officers.view",
-            "region_requests.view",
             "officer.verify",
             "officer.manage",
             "fire.appoint",
             "fire.false",
-            "region_request.decide",
         }
     ),
     "admin": ALL_PERMISSIONS,

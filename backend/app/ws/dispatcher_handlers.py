@@ -325,6 +325,8 @@ async def handle_update_dispatcher(ws: WebSocket, actor: User, data: dict) -> No
                 await ws.send_json({"type": "error", "code": "invalid_region"})
                 return
             changes["region_path"] = str(new_region.path)
+            old_region = await session.get(Region, ur_row.region_id)
+            changes["previous_region_path"] = str(old_region.path) if old_region else None
         if new_username is not None and new_username != target.email:
             changes["username"] = new_username
             changes["previous_username"] = target.email
@@ -339,6 +341,10 @@ async def handle_update_dispatcher(ws: WebSocket, actor: User, data: dict) -> No
         if not changes:
             await ws.send_json({"type": "dispatcher_updated", "user_id": str(user_id)})
             return
+        # Who was edited (post-change values), so every entry names its target —
+        # "name"/"username" above only appear when those fields were renamed.
+        changes["dispatcher_name"] = new_name if "name" in changes else ur_row.name
+        changes["dispatcher_username"] = target.email
         if new_region is not None:
             # When relocating, carry over name/permissions changes (if any)
             # into the same update_user_region call rather than issuing a

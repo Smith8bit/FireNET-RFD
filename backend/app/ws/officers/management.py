@@ -1,7 +1,7 @@
 """WS handlers for admin CRUD over already-verified field officers.
 
-Complements pending.py (verification) and region_requests.py (self-service
-transfers): this module covers an admin directly editing, relocating, or
+Complements pending.py (verification) and router/officers/region_change.py
+(officer self-service moves): this module covers an admin directly editing, relocating, or
 removing an officer's profile.
 """
 
@@ -176,12 +176,15 @@ async def handle_update_officer(
         if new_password is not None:
             target.hashed_password = _password_helper.hash(new_password)
             changes["password_changed"] = True
-            changes["officer_name"] = new_name or user_region.name or target.email
         if not changes:
             # All requested values matched existing state; report success
             # without writing or auditing anything.
             await ws.send_json({"type": "officer_updated", "user_id": str(user_id)})
             return
+        # Who was edited (post-change values), so every entry names its target —
+        # "name"/"username" above only appear when those fields were renamed.
+        changes["officer_name"] = ur_values.get("name", user_region.name)
+        changes["officer_username"] = target.email
         if ur_values:
             await update_user_region(
                 session,

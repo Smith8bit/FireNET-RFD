@@ -4,7 +4,7 @@ import { useSocketStore } from '../lib/stateStore'
 import { useAuthStore, can } from '../lib/useAuthStore'
 import { toast } from '../lib/toastStore'
 import { useMessageEffect } from '../lib/useMessageEffect'
-import { ERROR_MESSAGES, INPUT_CLS, PAGE_SIZE, SELECT_CLS, THEAD_CLS, USERNAME_PATTERN, errorText, isValidUsername, matchesQuery } from '../lib/shared'
+import { ERROR_MESSAGES, INPUT_CLS, FIELD_LABEL_CLS, FIELD_INPUT_CLS, FIELD_SELECT_CLS, PAGE_SIZE, SELECT_CLS, THEAD_CLS, USERNAME_PATTERN, errorText, isValidUsername, matchesQuery } from '../lib/shared'
 import { useRegions } from '../lib/useRegions'
 import PaginationBar from '../components/PaginationBar'
 import CenteredMessage from '../components/CenteredMessage'
@@ -25,17 +25,15 @@ const PERMISSION_OPTIONS = [
   { id: 'officers.view', label: 'มองเห็นเจ้าหน้าที่' },
   { id: 'officer.manage', label: 'จัดการเจ้าหน้าที่' },
   { id: 'officer.verify', label: 'อนุมัติเจ้าหน้าที่ที่รอยืนยัน' },
-  { id: 'region_requests.view', label: 'ดูคำขอย้ายพื้นที่' },
   { id: 'fire.appoint', label: 'มอบหมายงานดับไฟ' },
   { id: 'fire.false', label: 'แจ้งว่าไม่ใช่ไฟ' },
-  { id: 'region_request.decide', label: 'อนุมัติคำขอย้ายพื้นที่' },
   { id: 'fires.history', label: 'ดูประวัติการดับไฟ' },
   { id: 'dispatchers.view', label: 'มองเห็นผู้ดูแล' },
 ]
 // Default permission set pre-selected when creating a new dispatcher.
 const DISPATCHER_DEFAULT = [
-  'fires.view', 'officers.view', 'region_requests.view', 'officer.verify',
-  'officer.manage', 'fire.appoint', 'fire.false', 'region_request.decide', 'fires.history'
+  'fires.view', 'officers.view', 'officer.verify',
+  'officer.manage', 'fire.appoint', 'fire.false', 'fires.history'
 ]
 
 // Permission dependency graph: selecting a key permission auto-grants (and locks) its listed
@@ -45,8 +43,6 @@ const IMPLIES = {
   'officer.manage': ['officers.view'],
   'fire.appoint': ['officers.view', 'fires.view'],
   'fire.false': ['fires.view'],
-  'region_requests.view': ['officers.view'],
-  'region_request.decide': ['region_requests.view', 'officers.view'],
   'dispatcher.manage': ['dispatchers.view'],
 }
 
@@ -323,51 +319,69 @@ export default function DispatcherPage() {
    */
   const renderEditForm = (d) => (
     <div className="space-y-2 text-accent">
-      <input
-        type="text"
-        value={editUsername}
-        onChange={(e) => setEditUsername(e.target.value)}
-        placeholder="ชื่อผู้ใช้"
-        autoComplete="off"
-        minLength={3}
-        maxLength={32}
-        pattern={USERNAME_PATTERN}
-        title={ERROR_MESSAGES.invalid_username}
-        className={INPUT_CLS}
-      />
-      <input
-        type="text"
-        value={editName}
-        onChange={(e) => setEditName(e.target.value)}
-        placeholder="ชื่อผู้ดูแล"
-        className={INPUT_CLS}
-      />
-      <input
-        type="text"
-        value={editDivision}
-        onChange={(e) => setEditDivision(e.target.value)}
-        placeholder="สังกัด"
-        className={INPUT_CLS}
-      />
-      <select
-        value={editRegion}
-        onChange={(e) => setEditRegion(e.target.value)}
-        className={SELECT_CLS}
-      >
-        {(regions ?? []).map((r) => (
-          <option key={r.id} value={r.id}>{regionLabel(r)}</option>
-        ))}
-      </select>
+      <div className="grid grid-cols-2 gap-2">
+        <label className="block min-w-0">
+          <span className={FIELD_LABEL_CLS}>ชื่อผู้ดูแล</span>
+          <input
+            type="text"
+            value={editName}
+            onChange={(e) => setEditName(e.target.value)}
+            className={FIELD_INPUT_CLS}
+          />
+        </label>
+        <label className="block min-w-0">
+          <span className={FIELD_LABEL_CLS}>ชื่อผู้ใช้</span>
+          <input
+            type="text"
+            value={editUsername}
+            onChange={(e) => setEditUsername(e.target.value)}
+            autoComplete="off"
+            minLength={3}
+            maxLength={32}
+            pattern={USERNAME_PATTERN}
+            title={ERROR_MESSAGES.invalid_username}
+            className={FIELD_INPUT_CLS}
+          />
+        </label>
+      </div>
+      <div className="grid grid-cols-2 gap-2">
+        <label className="block min-w-0">
+          <span className={FIELD_LABEL_CLS}>สังกัด</span>
+          <input
+            type="text"
+            value={editDivision}
+            onChange={(e) => setEditDivision(e.target.value)}
+            className={FIELD_INPUT_CLS}
+          />
+        </label>
+        <label className="block min-w-0">
+          <span className={FIELD_LABEL_CLS}>พื้นที่รับผิดชอบ</span>
+          <select
+            value={editRegion}
+            onChange={(e) => setEditRegion(e.target.value)}
+            className={FIELD_SELECT_CLS}
+          >
+            {(regions ?? []).map((r) => (
+              <option key={r.id} value={r.id}>{regionLabel(r)}</option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <div className="grid grid-cols-2 gap-2">
+        <label className="block min-w-0">
+          <span className={FIELD_LABEL_CLS}>รหัสผ่านใหม่</span>
+          <input
+            type="password"
+            value={editPassword}
+            onChange={(e) => setEditPassword(e.target.value)}
+            placeholder="เว้นว่างหากไม่เปลี่ยน"
+            autoComplete="new-password"
+            className={FIELD_INPUT_CLS}
+          />
+        </label>
+      </div>
       <PermissionFields perms={editPerms} onToggle={toggleEditPerm} onSet={setEditPerms} revertTo={d.permissions ?? []} />
-      <input
-        type="password"
-        value={editPassword}
-        onChange={(e) => setEditPassword(e.target.value)}
-        placeholder="ตั้งรหัสผ่านใหม่ (เว้นว่างหากไม่เปลี่ยน)"
-        autoComplete="new-password"
-        className={INPUT_CLS}
-      />
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex items-center justify-between gap-2 mt-4 pb-3 border-b border-gray-300">
         <button
           type="button"
           onClick={() => removeDispatcher(d)}
@@ -456,10 +470,10 @@ export default function DispatcherPage() {
               <table className="hidden md:table w-full table-fixed text-left border-collapse">
                 <thead className={THEAD_CLS}>
                   <tr className="text-accent text-sm">
-                    <th title="ชื่อ / ชื่อผู้ใช้" className="px-3 py-2 font-medium w-[24%]">ชื่อ / ชื่อผู้ใช้</th>
-                    <th title="สังกัด" className="px-3 py-2 font-medium w-[24%]">สังกัด</th>
-                    <th title="พื้นที่รับผิดชอบ" className="px-3 py-2 font-medium w-[52%]">พื้นที่รับผิดชอบ</th>
-                    {canManage && <th className="px-3 py-2 font-medium w-20"></th>}
+                    <th title="ชื่อ / ชื่อผู้ใช้" className="px-3 py-2 font-medium">ชื่อ / ชื่อผู้ใช้</th>
+                    <th title="สังกัด" className="px-3 py-2 font-medium">สังกัด</th>
+                    <th title="พื้นที่รับผิดชอบ" className="px-3 py-2 font-medium">พื้นที่รับผิดชอบ</th>
+                    {canManage && <th className="px-3 py-2 font-medium w-24"></th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -484,7 +498,7 @@ export default function DispatcherPage() {
                             <button
                               type="button"
                               onClick={() => startEdit(d)}
-                              className="text-sm text-primary hover:text-brand border-2 border-flame hover:border-brand hover:bg-flame-light rounded-xl px-3 py-1.5"
+                              className="text-sm whitespace-nowrap text-primary hover:text-brand border-2 border-flame hover:border-brand hover:bg-flame-light rounded-xl px-3 py-1.5"
                             >
                               แก้ไข
                             </button>
@@ -520,7 +534,7 @@ export default function DispatcherPage() {
                         <button
                           type="button"
                           onClick={() => startEdit(d)}
-                          className="text-sm text-primary hover:text-brand border-2 border-flame hover:border-brand hover:bg-flame-light rounded-xl px-3 py-1.5"
+                          className="text-sm whitespace-nowrap text-primary hover:text-brand border-2 border-flame hover:border-brand hover:bg-flame-light rounded-xl px-3 py-1.5"
                         >
                           แก้ไข
                         </button>
@@ -546,57 +560,76 @@ export default function DispatcherPage() {
               <p className="font-medium text-accent text-lg">สร้างผู้ดูแลใหม่</p>
             </div>
 
-            <div className="px-2 lg:flex-1 lg:min-h-0 lg:overflow-y-auto minimal-scrollbar">
-              <form onSubmit={createDispatcher} className="space-y-2 text-accent">
-                <input
-                  type="text"
-                  value={newUsername}
-                  onChange={(e) => setNewUsername(e.target.value)}
-                  placeholder="ชื่อผู้ใช้"
-                  autoComplete="off"
-                  required
-                  minLength={3}
-                  maxLength={32}
-                  pattern={USERNAME_PATTERN}
-                  title={ERROR_MESSAGES.invalid_username}
-                  className={INPUT_CLS}
-                />
-                <input
-                  type="text"
-                  value={newName}
-                  onChange={(e) => setNewName(e.target.value)}
-                  placeholder="ชื่อผู้ดูแล"
-                  className={INPUT_CLS}
-                />
-                <input
-                  type="text"
-                  value={newDivision}
-                  onChange={(e) => setNewDivision(e.target.value)}
-                  placeholder="สังกัด"
-                  className={INPUT_CLS}
-                />
-                <select
-                  value={newRegion}
-                  onChange={(e) => setNewRegion(e.target.value)}
-                  required
-                  className={SELECT_CLS}
-                >
-                  <option value="">— เลือกพื้นที่รับผิดชอบ —</option>
-                  {(regions ?? []).map((r) => (
-                    <option key={r.id} value={r.id}>{regionLabel(r)}</option>
-                  ))}
-                </select>
+            <div className="px-2 lg:flex-1 lg:min-h-0 lg:overflow-y-auto minimal-scrollbar lg:flex lg:flex-col">
+              {/* flex-1 + the button row's mt-auto pin the buttons to the panel bottom on desktop */}
+              <form onSubmit={createDispatcher} className="flex flex-col gap-2 flex-1 text-accent">
+                <div className="grid grid-cols-2 gap-2">
+                  <label className="block min-w-0">
+                    <span className={FIELD_LABEL_CLS}>ชื่อผู้ดูแล</span>
+                    <input
+                      type="text"
+                      value={newName}
+                      onChange={(e) => setNewName(e.target.value)}
+                      className={FIELD_INPUT_CLS}
+                    />
+                  </label>
+                  <label className="block min-w-0">
+                    <span className={FIELD_LABEL_CLS}>ชื่อผู้ใช้</span>
+                    <input
+                      type="text"
+                      value={newUsername}
+                      onChange={(e) => setNewUsername(e.target.value)}
+                      autoComplete="off"
+                      required
+                      minLength={3}
+                      maxLength={32}
+                      pattern={USERNAME_PATTERN}
+                      title={ERROR_MESSAGES.invalid_username}
+                      className={FIELD_INPUT_CLS}
+                    />
+                  </label>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <label className="block min-w-0">
+                    <span className={FIELD_LABEL_CLS}>สังกัด</span>
+                    <input
+                      type="text"
+                      value={newDivision}
+                      onChange={(e) => setNewDivision(e.target.value)}
+                      className={FIELD_INPUT_CLS}
+                    />
+                  </label>
+                  <label className="block min-w-0">
+                    <span className={FIELD_LABEL_CLS}>พื้นที่รับผิดชอบ</span>
+                    <select
+                      value={newRegion}
+                      onChange={(e) => setNewRegion(e.target.value)}
+                      required
+                      className={FIELD_SELECT_CLS}
+                    >
+                      <option value="">— เลือกพื้นที่รับผิดชอบ —</option>
+                      {(regions ?? []).map((r) => (
+                        <option key={r.id} value={r.id}>{regionLabel(r)}</option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <label className="block min-w-0">
+                    <span className={FIELD_LABEL_CLS}>รหัสผ่าน</span>
+                    <input
+                      type="password"
+                      value={newPassword}
+                      onChange={(e) => setNewPassword(e.target.value)}
+                      placeholder="อย่างน้อย 8 ตัวอักษร"
+                      autoComplete="new-password"
+                      required
+                      className={FIELD_INPUT_CLS}
+                    />
+                  </label>
+                </div>
                 <PermissionFields perms={newPerms} onToggle={togglePerm} onSet={setNewPerms} revertTo={DISPATCHER_DEFAULT} />
-                <input
-                  type="password"
-                  value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
-                  placeholder="รหัสผ่าน (อย่างน้อย 8 ตัวอักษร)"
-                  autoComplete="new-password"
-                  required
-                  className={INPUT_CLS}
-                />
-                <div className="flex justify-between gap-2">
+                <div className="flex justify-between gap-2 mt-auto pt-4 pb-1">
                   <button
                     type="button"
                     onClick={clearCreateForm}

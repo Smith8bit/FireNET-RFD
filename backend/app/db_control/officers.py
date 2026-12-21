@@ -1,12 +1,10 @@
 from typing import TypedDict
 
-from sqlalchemy import or_, select, text
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import aliased
 
 from ..config import get_settings
-from ..database.models import Region, RegionChangeRequest, User, UserRegion
-from ..database.schemas import UserRole
+from ..database.models import User
 from .permission import user_region_paths
 
 settings = get_settings()
@@ -38,19 +36,6 @@ class PendingOfficerRow(TypedDict):
     division: str | None
     province_name_th: str
     province_path: str
-
-
-class RegionRequestRow(TypedDict):
-    """Typed contract for a pending province-change request."""
-
-    request_id: str
-    user_id: str
-    officer_name: str | None
-    username: str
-    division: str | None
-    current_province: str
-    requested_province: str
-    created_at: str
 
 
 # Raw SQL is used here because the ``active`` flag requires a server-side interval
@@ -176,67 +161,4 @@ async def fetch_pending(session: AsyncSession, user: User) -> list[PendingOffice
             "province_path": m["province_path"],
         }
         for m in rows.mappings().all()
-    ]
-
-
-async def fetch_region_requests(
-    session: AsyncSession, user: User
-) -> list[RegionRequestRow]:
-    """Return pending province-change requests visible to ``user``.
-
-    Two Region aliases are required because each request references both the
-    officer's current province and the requested (destination) province.
-    Non-superusers only see requests where the *destination* falls inside their
-    region subtree, since they are the approving authority for that province.
-
-    Args:
-        session: Active async SQLAlchemy session.
-        user:    Requesting user determining the visibility scope.
-
-    Returns:
-        List of ``RegionRequestRow`` dicts ordered by request date ascending.
-    """
-    dest = aliased(Region)  # requested (destination) province
-    cur = aliased(Region)   # officer's current province
-    stmt = (
-        select(
-            RegionChangeRequest.id,
-            RegionChangeRequest.user_id,
-            RegionChangeRequest.created_at,
-            UserRegion.name.label("officer_name"),
-            User.email.label("username"),
-            User.division.label("division"),
-            cur.name_th.label("current_province"),
-            dest.name_th.label("requested_province"),
-        )
-        .join(dest, dest.id == RegionChangeRequest.requested_region_id)
-        .join(User, User.id == RegionChangeRequest.user_id)
-        .join(
-            UserRegion,
-            (UserRegion.user_id == RegionChangeRequest.user_id)
-            & (UserRegion.role == UserRole.FIELD_OFFICER),
-        )
-        .join(cur, cur.id == UserRegion.region_id)
-        .where(RegionChangeRequest.status == "pending")
-        .order_by(RegionChangeRequest.created_at)
-    )
-    if not user.is_superuser:
-        paths = await user_region_paths(user, session)
-        if not paths:
-            return []
-        # Filter on the destination region so approvers only see requests they can act on.
-        stmt = stmt.where(or_(*[dest.path.op("<@")(p) for p in paths]))
-    rows = (await session.execute(stmt)).all()
-    return [
-        {
-            "request_id": str(r.id),
-            "user_id": str(r.user_id),
-            "officer_name": r.officer_name,
-            "username": r.username,
-            "division": r.division,
-            "current_province": r.current_province,
-            "requested_province": r.requested_province,
-            "created_at": r.created_at.isoformat(),
-        }
-        for r in rows
     ]
