@@ -1,16 +1,18 @@
 import base from '@/assets/layers/base.json';
+import { ensureForegroundLocation } from '@/lib/locationTask';
 import { colors, shadows } from '@/lib/theme';
 import { toast } from '@/lib/toastStore';
 import { useAuthSession } from '@/providers/AuthProvider';
-import { useFireStore, type Fire } from '@/stores/fireStore';
+import { SATELLITES, useFireStore, type Fire } from '@/stores/fireStore';
 import { formatDetectedAt } from '@/utils/format';
 import { Ionicons } from '@expo/vector-icons';
 import BottomSheet, { BottomSheetFlatList, type BottomSheetFlatListMethods } from '@gorhom/bottom-sheet';
 import { Camera, GeoJSONSource, Layer, Map, UserLocation, type CameraRef, type StyleSpecification } from '@maplibre/maplibre-react-native';
 import * as Location from 'expo-location';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, Switch, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
+import { Pressable, Text, useWindowDimensions, View } from 'react-native';
+import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 const MAP_STYLE = base as unknown as StyleSpecification
@@ -53,6 +55,9 @@ function toGeoJSON(fires: Fire[], heldFireId: string | null): GeoJSON.FeatureCol
     })),
   }
 }
+
+// [value, label] pairs for the satellite dropdown; '' = all sources.
+const SATELLITE_OPTIONS = [['', 'ทั้งหมด'] as const, ...SATELLITES.map((s) => [s, s] as const)]
 
 // Fixed row height lets the bottom-sheet FlatList use `getItemLayout` for O(1) scroll-to-index instead of measuring.
 const ROW_HEIGHT = 96
@@ -116,13 +121,13 @@ const FireRow = React.memo(function FireRow({
       </View>
 
       {!disabled && !isHeld && (
-        <TouchableOpacity
-          className='items-center justify-center '
+        <Pressable
+          className='active:opacity-70 items-center justify-center '
           disabled={disabled}
           onPress={() => onReserve(item)}
         >
           <Ionicons name="arrow-forward-outline" size={32} color="#FF4000" />
-        </TouchableOpacity>
+        </Pressable>
       )}
     </Pressable>
   )
@@ -136,7 +141,9 @@ const FireRow = React.memo(function FireRow({
  * @returns the map + fire list UI; view/reservation state is read from `useFireStore`, session/home location from `useAuthSession`
  */
 export default function MapView() {
-  const fires = useFireStore((s) => s.fires)
+  const allFires = useFireStore((s) => s.fires)
+  const satelliteFilter = useFireStore((s) => s.satelliteFilter)
+  const setSatelliteFilter = useFireStore((s) => s.setSatelliteFilter)
   const selectedFireId = useFireStore((s) => s.selectedFireId)
   const loadFires = useFireStore((s) => s.loadFires)
   const selectFire = useFireStore((s) => s.selectFire)
@@ -153,8 +160,15 @@ export default function MapView() {
     refresh()
   }, [loadFires, loadReservedFire, refresh])
   const [toggling, setToggling] = useState(false)
+  // Horizontal offset driving the online button's tap shake.
+  const shakeX = useSharedValue(0)
+  const shakeStyle = useAnimatedStyle(() => ({ transform: [{ translateX: shakeX.value }] }))
+  const reducedMotion = useReducedMotion()
   const [sortBy, setSortBy] = useState<'time' | 'name'>('time')
   const [sortAsc, setSortAsc] = useState(false)
+  const [filterOpen, setFilterOpen] = useState(false)
+  // Close the satellite menu when leaving this tab, so it isn't still open on return.
+  useFocusEffect(useCallback(() => () => setFilterOpen(false), []))
   const bottomSheetRef = useRef<BottomSheet>(null)
   const listRef = useRef<BottomSheetFlatListMethods>(null)
   const cameraRef = useRef<CameraRef>(null)
@@ -166,12 +180,21 @@ export default function MapView() {
   }, [loadFires, loadReservedFire])
 
   useEffect(() => {
-    Location.requestForegroundPermissionsAsync().catch(() => {})
+    ensureForegroundLocation().catch(() => {})
   }, [])
 
   // "Held" only counts while the reservation is still unresolved; once resolved it's history, not an active hold.
   const heldFireId = reservedFire != null && !reservedFire.status ? reservedFire.id : null
   const holdingUnresolved = heldFireId != null
+
+  // Satellite filter feeds both the map and the list; the officer's own held fire always stays visible.
+  const fires = useMemo(
+    () =>
+      satelliteFilter
+        ? allFires.filter((f) => f.satellite === satelliteFilter || f.id === heldFireId)
+        : allFires,
+    [allFires, satelliteFilter, heldFireId],
+  )
 
   const firesGeoJSON = useMemo(() => toGeoJSON(fires, heldFireId), [fires, heldFireId])
 
@@ -227,8 +250,7 @@ export default function MapView() {
       setToggling(true)
       try {
         if (value) {
-          const { status } = await Location.requestForegroundPermissionsAsync()
-          if (status !== 'granted') {
+          if (!(await ensureForegroundLocation())) {
             toast.error('กรุณาอนุญาตให้แอปเข้าถึงตำแหน่งที่ตั้ง')
             return
           }
@@ -378,36 +400,45 @@ export default function MapView() {
         <UserLocation animated accuracy />
       </Map>
 
-      <TouchableOpacity
-        className="absolute z-10 bottom-4 right-4 h-16 w-16 items-center justify-center rounded-full bg-secondary"
+      <Pressable
+        className="active:opacity-70 absolute z-10 bottom-4 right-4 h-16 w-16 items-center justify-center rounded-full bg-secondary"
         style={shadows.float}
         onPress={reloadAll}
       >
         <Ionicons name="refresh" size={26} color={'#FFFFFF'} />
-      </TouchableOpacity>
+      </Pressable>
 
-      <TouchableOpacity
-        className="absolute left-5 top-10 h-10 w-10 items-center justify-center rounded-full bg-white"
+      <Pressable
+        className="active:opacity-70 absolute left-5 top-[86px] h-10 w-10 items-center justify-center rounded-full bg-white"
         style={shadows.float}
         onPress={recenter}
       >
         <Ionicons name="locate" size={20} color={colors.accent} />
-      </TouchableOpacity>
+      </Pressable>
 
-      <View
-        className="absolute self-center top-10 flex-row items-center rounded-3xl bg-white px-3.5 py-1.5"
-        style={shadows.float}
-      >
-        <View className="mr-2 h-2 w-2 rounded-full" style={{ backgroundColor: online ? '#22c55e' : '#9ca3af' }} />
-        <Text className="mr-2.5 text-sm font-sans-semibold text-accent">{online ? 'ออนไลน์' : 'ออฟไลน์'}</Text>
-        <Switch
-          value={online}
-          onValueChange={toggleOnline}
+      {/* The whole pill is the toggle: green = online, grey = offline. Same size as the satellite filter button.
+          A short side-to-side shake on tap confirms the press (skipped when the OS asks for reduced motion). */}
+      <Animated.View className="absolute right-5 top-10" style={shakeStyle}>
+        <Pressable
+          className={`active:opacity-70 h-10 w-32 items-center justify-center rounded-full ${online ? 'bg-green-600' : 'bg-gray-500'} ${toggling ? 'opacity-60' : ''}`}
+          style={shadows.float}
           disabled={toggling}
-          trackColor={{ false: '#d1d5db', true: '#86efac' }}
-          thumbColor={online ? '#22c55e' : '#f4f4f5'}
-        />
-      </View>
+          onPress={() => {
+            if (!reducedMotion) {
+              shakeX.value = withSequence(
+                withTiming(-3, { duration: 40 }),
+                withTiming(3, { duration: 60 }),
+                withTiming(-2, { duration: 60 }),
+                withTiming(2, { duration: 60 }),
+                withTiming(0, { duration: 40 }),
+              )
+            }
+            toggleOnline(!online)
+          }}
+        >
+          <Text className="text-sm font-sans-semibold text-white">{online ? 'ออนไลน์' : 'ออฟไลน์'}</Text>
+        </Pressable>
+      </Animated.View>
 
       {/* Starts collapsed to a thin handle (index 0, 5%) so the map is the focus until a fire is picked or the user drags it open (60%). */}
       <BottomSheet
@@ -421,24 +452,24 @@ export default function MapView() {
           <Text className="text-xl font-sans-semibold text-accent">รายการไฟ ({fires.length})</Text>
           <View className="flex-row items-center">
             <Text className="mr-1.5 text-sm font-head text-gray-500">เรียงตาม</Text>
-            <TouchableOpacity
-              className={`ml-1.5 flex-row items-center gap-0.5 rounded-xl px-2.5 py-1 ${sortBy === 'time' ? 'bg-primary' : 'bg-muted'}`}
+            <Pressable
+              className={`active:opacity-70 ml-1.5 flex-row items-center gap-0.5 rounded-xl px-2.5 py-1 ${sortBy === 'time' ? 'bg-primary' : 'bg-muted'}`}
               onPress={() => changeSort('time')}
             >
               <Text className={`text-sm font-sans-semibold ${sortBy === 'time' ? 'text-white' : 'text-gray-500'}`}>เวลา</Text>
               {sortBy === 'time' && (
                 <Ionicons name={sortAsc ? 'arrow-up' : 'arrow-down'} size={12} color="#ffffff" />
               )}
-            </TouchableOpacity>
-            <TouchableOpacity
-              className={`ml-1.5 flex-row items-center gap-0.5 rounded-xl px-2.5 py-1 ${sortBy === 'name' ? 'bg-primary' : 'bg-muted'}`}
+            </Pressable>
+            <Pressable
+              className={`active:opacity-70 ml-1.5 flex-row items-center gap-0.5 rounded-xl px-2.5 py-1 ${sortBy === 'name' ? 'bg-primary' : 'bg-muted'}`}
               onPress={() => changeSort('name')}
             >
               <Text className={`text-sm font-sans-semibold ${sortBy === 'name' ? 'text-white' : 'text-gray-500'}`}>ชื่อ</Text>
               {sortBy === 'name' && (
                 <Ionicons name={sortAsc ? 'arrow-up' : 'arrow-down'} size={12} color="#ffffff" />
               )}
-            </TouchableOpacity>
+            </Pressable>
           </View>
         </View>
         <BottomSheetFlatList
@@ -454,6 +485,42 @@ export default function MapView() {
           ListEmptyComponent={<Text className="py-6 text-center font-head text-gray-400">No active fires</Text>}
         />
       </BottomSheet>
+
+      {/* Satellite filter dropdown, top-left; the locate button sits under it, so the open menu covers that button.
+          Android stacks views by elevation before render order, and the buttons above carry elevation 4 (shadows.float),
+          so the backdrop and the menu set elevation (and zIndex for iOS) above that: taps on the open menu
+          or anywhere outside it can't reach the locate button behind. */}
+      {filterOpen && (
+        <Pressable className="absolute inset-0" style={{ zIndex: 10, elevation: 10 }} onPress={() => setFilterOpen(false)} />
+      )}
+      <View className="absolute left-5 top-10 items-start" style={{ zIndex: 20, elevation: 20 }}>
+        <Pressable
+          className="active:opacity-70 h-10 w-32 flex-row items-center justify-center gap-1 rounded-full bg-white"
+          style={shadows.float}
+          onPress={() => setFilterOpen((v) => !v)}
+        >
+          <Text className="text-sm font-sans-semibold text-accent">{satelliteFilter || 'ทั้งหมด'}</Text>
+          <Ionicons name={filterOpen ? 'chevron-up' : 'chevron-down'} size={14} color={colors.accent} />
+        </Pressable>
+        {filterOpen && (
+          <View className="mt-2 w-32 overflow-hidden rounded-2xl bg-white py-1" style={shadows.float}>
+            <Text className="px-3 pb-1 pt-1.5 text-xs font-head text-gray-500">ดาวเทียม</Text>
+            {SATELLITE_OPTIONS.map(([value, label]) => (
+              <Pressable
+                key={value}
+                className={`active:opacity-70 flex-row items-center justify-between gap-2 px-3 py-2.5 ${satelliteFilter === value ? 'bg-flame-light' : ''}`}
+                onPress={() => {
+                  setSatelliteFilter(value)
+                  setFilterOpen(false)
+                }}
+              >
+                <Text className={`text-sm font-sans-semibold ${satelliteFilter === value ? 'text-primary' : 'text-card-foreground'}`}>{label}</Text>
+                {satelliteFilter === value && <Ionicons name="checkmark" size={16} color="#FF4000" />}
+              </Pressable>
+            ))}
+          </View>
+        )}
+      </View>
     </GestureHandlerRootView>
   )
 }

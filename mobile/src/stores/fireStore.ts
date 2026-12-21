@@ -36,8 +36,14 @@ export type Fire = {
   satellite: string | null
 }
 
+/** Satellite source labels as the backend stores them in `Fire.satellite` (same values the web filter offers). */
+export const SATELLITES = ['NOAA-20', 'NOAA-21', 'Suomi NPP'] as const
+
 type FireState = {
   fires: Fire[]
+  /** Satellite source the map/list show; '' = all sources. Defaults to NOAA-20. */
+  satelliteFilter: string
+  setSatelliteFilter: (satellite: string) => void
   selectedFireId: string | null
   reservedFire: Fire | null
   /** True while a fetch from `loadFires` is in flight; guards against overlapping calls. */
@@ -94,6 +100,8 @@ export const useFireStore = create<FireState>()(
   persist(
     (set, get) => ({
   fires: [],
+  satelliteFilter: 'NOAA-20',
+  setSatelliteFilter: (satelliteFilter) => set({ satelliteFilter }),
   selectedFireId: null,
   reservedFire: null,
   loading: false,
@@ -257,7 +265,13 @@ export const useFireStore = create<FireState>()(
       // state that should always start fresh (e.g. an officer shouldn't reopen the
       // app appearing "online" without having actually re-established that with
       // the server).
-      partialize: (s) => ({ fires: s.fires, reservedFire: s.reservedFire, testMode: s.testMode }),
+      // satelliteFilter is kept too, so an officer's source choice survives relaunch.
+      partialize: (s) => ({
+        fires: s.fires,
+        reservedFire: s.reservedFire,
+        testMode: s.testMode,
+        satelliteFilter: s.satelliteFilter,
+      }),
     },
   ),
 )

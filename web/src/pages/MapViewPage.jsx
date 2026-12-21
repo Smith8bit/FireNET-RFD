@@ -16,6 +16,8 @@ import topoStyle from '../components/layers/topo.json'
 // Map basemap style options keyed by their Thai display label (used both as
 // the <select>/button labels and as the lookup key for the active style).
 const LAYERS = { 'ค่าเริ่มต้น': baseStyle, 'ดาวเทียม': satelliteStyle, 'ภูมิประเทศ': topoStyle }
+// Satellite source the fire list starts filtered to; matches the backend's `satellite` label.
+const DEFAULT_SATELLITE = 'NOAA-20'
 // Fallback camera position used when the signed-in user has no saved `home` location.
 const DEFAULT_HOME = { lat: 13.05, lng: 101.45, zoom: 5.5 }
 // Fixed row height (px) required by react-window's virtualization to compute scroll offsets.
@@ -118,7 +120,7 @@ export default function MapViewPage() {
   const [sortAsc, setSortAsc] = useState(false) // boolean: sort direction for the current sortBy key
   const [statusFilter, setStatusFilter] = useState('all') // 'all' | 'free' | 'booked' | 'resolved'
   const [provinceFilter, setProvinceFilter] = useState('') // string: exact province match, '' = no filter
-  const [satelliteFilter, setSatelliteFilter] = useState('') // string: exact satellite source match, '' = no filter
+  const [satelliteFilter, setSatelliteFilter] = useState(DEFAULT_SATELLITE) // string: exact satellite source match, '' = no filter
 
   /**
    * changeSort
@@ -145,9 +147,10 @@ export default function MapViewPage() {
     [fires],
   )
 
-  // Distinct satellite-source options derived from the live fire set.
+  // Distinct satellite-source options derived from the live fire set; the default is always
+  // listed so the <select> can show it even before any NOAA-20 fire arrives.
   const satellites = useMemo(
-    () => [...new Set(fires.map((f) => f.satellite).filter(Boolean))].sort(),
+    () => [...new Set([DEFAULT_SATELLITE, ...fires.map((f) => f.satellite).filter(Boolean)])].sort(),
     [fires],
   )
 
