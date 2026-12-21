@@ -103,6 +103,11 @@ function summarize(item, names = {}) {
     if ('division' in d) parts.push(`เปลี่ยนสังกัด: ${d.previous_division ? `${d.previous_division} → ` : ''}${d.division ?? '—'}`)
     return parts
   }
+  // "<label>: name (username)" header naming who an *.update entry edited; [] when the row predates it.
+  const target = (label, name, username) => {
+    const who = [name, username && `(${username})`].filter(Boolean).join(' ')
+    return who ? [`${label}: ${who}`] : []
+  }
 
   switch (item.action) {
     case 'fire.ingest': {
@@ -154,15 +159,16 @@ function summarize(item, names = {}) {
     case 'dispatcher.delete':
       return entity('ผู้ดูแล', d.region_path)
     case 'dispatcher.update': {
-      const parts = renameParts()
-      if (d.region_path) parts.push(`ย้ายพื้นที่: ${prov(d.region_path)}`)
+      const parts = [...target('ผู้ดูแล', d.dispatcher_name, d.dispatcher_username), ...renameParts()]
+      if (d.region_path) parts.push(`ย้ายพื้นที่: ${arrowFrom(d.previous_region_path)}${prov(d.region_path)}`)
       if (d.password_changed) parts.push('รีเซ็ตรหัสผ่าน')
       return parts.join('\n')
     }
     case 'officer.update': {
-      const parts = renameParts()
+      // Older rows carry officer_name only on password resets, or nothing.
+      const parts = [...target('เจ้าหน้าที่', d.officer_name, d.officer_username), ...renameParts()]
       if (d.province_path) parts.push(`ย้ายไป: ${arrowFrom(d.previous_province_path)}${prov(d.province_path)}`)
-      if (d.password_changed) parts.push(`รีเซ็ตรหัสผ่าน${d.officer_name ? `: ${d.officer_name}` : ''}`)
+      if (d.password_changed) parts.push('รีเซ็ตรหัสผ่าน')
       return parts.join('\n')
     }
     // Actions with no dedicated formatter (e.g. auth.login, officer.online/offline) show '—' via the caller's `|| '—'`.
@@ -335,6 +341,7 @@ export default function AuditPage() {
                         </td>
                         <td className="px-3 py-2.5 align-top text-sm text-gray-500 font-light break-all">
                           {/* 'system' is the synthetic actor username for automated jobs (e.g. satellite ingest) */}
+                          {item.actor_name && <span className="block text-gray-700 font-normal">{item.actor_name}</span>}
                           {item.actor_username === 'system' ? 'ระบบ' : item.actor_username}
                         </td>
                         <td className="px-3 py-2.5 align-top text-sm text-gray-500 font-light whitespace-pre-line wrap-break-word">
@@ -361,7 +368,7 @@ export default function AuditPage() {
                           </span>
                         }
                         rows={[
-                          { label: 'ผู้กระทำ', value: item.actor_username === 'system' ? 'ระบบ' : item.actor_username },
+                          { label: 'ผู้กระทำ', value: item.actor_username === 'system' ? 'ระบบ' : <>{item.actor_name && <span className="block">{item.actor_name}</span>}{item.actor_username}</> },
                           { label: 'เวลา', value: formatEventTime(item.at) },
                         ]}
                       >

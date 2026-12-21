@@ -12,7 +12,7 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy import func, select
 
 from ..auth import current_superuser
-from ..database.models import AuditLog, User
+from ..database.models import AuditLog, Region, User, UserRegion
 from ..db_control.test_mode import mode_session
 
 router = APIRouter()
@@ -60,6 +60,16 @@ async def list_audit(
             "items": [AuditLog dict, ...]
         }
     """
+    # Actor's display name (ชื่อ), same source as /users/me: shallowest region row.
+    # Live lookup, not a snapshot — deleted users show no name.
+    actor_name = (
+        select(UserRegion.name)
+        .join(Region, Region.id == UserRegion.region_id)
+        .where(UserRegion.user_id == AuditLog.actor_id)
+        .order_by(func.nlevel(Region.path))
+        .limit(1)
+        .scalar_subquery()
+    )
     stmt = select(AuditLog)
     if actor:
         stmt = stmt.where(AuditLog.actor_email.ilike(f"%{actor}%"))
@@ -83,14 +93,13 @@ async def list_audit(
             await session.execute(select(func.count()).select_from(stmt.subquery()))
         ).scalar_one()
         rows = (
-            (
-                await session.execute(
-                    stmt.order_by(AuditLog.at.desc()).limit(limit).offset(offset)
-                )
+            await session.execute(
+                stmt.add_columns(actor_name)
+                .order_by(AuditLog.at.desc())
+                .limit(limit)
+                .offset(offset)
             )
-            .scalars()
-            .all()
-        )
+        ).all()
     return {
         "total": total,
         "limit": limit,
@@ -101,11 +110,12 @@ async def list_audit(
                 "at": r.at.isoformat(),
                 "actor_id": str(r.actor_id) if r.actor_id else None,
                 "actor_username": r.actor_email,
+                "actor_name": name,
                 "action": r.action,
                 "entity_type": r.entity_type,
                 "entity_id": r.entity_id,
                 "detail": r.detail,
             }
-            for r in rows
+            for r, name in rows
         ],
     }

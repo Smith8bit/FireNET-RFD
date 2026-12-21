@@ -4,7 +4,7 @@ import { useSocketStore, useMapSelection } from '../lib/stateStore'
 import { useAuthStore, can } from '../lib/useAuthStore'
 import { toast } from '../lib/toastStore'
 import { useMessageEffect } from '../lib/useMessageEffect'
-import { ERROR_MESSAGES, INPUT_CLS, PAGE_SIZE, SELECT_CLS, THEAD_CLS, USERNAME_PATTERN, errorText, isValidUsername, matchesQuery } from '../lib/shared'
+import { ERROR_MESSAGES, INPUT_CLS, FIELD_LABEL_CLS, FIELD_INPUT_CLS, FIELD_SELECT_CLS, PAGE_SIZE, SELECT_CLS, THEAD_CLS, USERNAME_PATTERN, errorText, isValidUsername, matchesQuery } from '../lib/shared'
 import { formatLastSeen } from '../lib/datetime'
 import { useRegions } from '../lib/useRegions'
 import PaginationBar from '../components/PaginationBar'
@@ -220,51 +220,69 @@ export default function OfficerPage() {
   // (in a full-width cell) and the mobile card list, so they never diverge.
   const renderEditForm = (o) => (
     <div className="space-y-2 text-accent">
-      <input
-        type="text"
-        value={editUsername}
-        onChange={(e) => setEditUsername(e.target.value)}
-        placeholder="ชื่อผู้ใช้"
-        autoComplete="off"
-        minLength={3}
-        maxLength={32}
-        pattern={USERNAME_PATTERN}
-        title={ERROR_MESSAGES.invalid_username}
-        className={INPUT_CLS}
-      />
-      <input
-        type="text"
-        value={editName}
-        onChange={(e) => setEditName(e.target.value)}
-        placeholder="ชื่อเจ้าหน้าที่"
-        className={INPUT_CLS}
-      />
-      <input
-        type="text"
-        value={editDivision}
-        onChange={(e) => setEditDivision(e.target.value)}
-        placeholder="สังกัด"
-        className={INPUT_CLS}
-      />
-      <select
-        value={editProvince}
-        onChange={(e) => setEditProvince(e.target.value)}
-        className={SELECT_CLS}
-      >
-        <option value="">— จังหวัดเดิม —</option>
-        {(provinces ?? []).map((p) => (
-          <option key={p.code} value={p.code}>{p.name_th}</option>
-        ))}
-      </select>
-      <input
-        type="password"
-        value={editPassword}
-        onChange={(e) => setEditPassword(e.target.value)}
-        placeholder="ตั้งรหัสผ่านใหม่ (เว้นว่างหากไม่เปลี่ยน)"
-        autoComplete="new-password"
-        className={INPUT_CLS}
-      />
-      <div className="flex items-center justify-between gap-2">
+      <div className="grid grid-cols-2 gap-2">
+        <label className="block min-w-0">
+          <span className={FIELD_LABEL_CLS}>ชื่อเจ้าหน้าที่</span>
+          <input
+            type="text"
+            value={editName}
+            onChange={(e) => setEditName(e.target.value)}
+            className={FIELD_INPUT_CLS}
+          />
+        </label>
+        <label className="block min-w-0">
+          <span className={FIELD_LABEL_CLS}>ชื่อผู้ใช้</span>
+          <input
+            type="text"
+            value={editUsername}
+            onChange={(e) => setEditUsername(e.target.value)}
+            autoComplete="off"
+            minLength={3}
+            maxLength={32}
+            pattern={USERNAME_PATTERN}
+            title={ERROR_MESSAGES.invalid_username}
+            className={FIELD_INPUT_CLS}
+          />
+        </label>
+      </div>
+      <div className="grid grid-cols-2 gap-2">
+        <label className="block min-w-0">
+          <span className={FIELD_LABEL_CLS}>สังกัด</span>
+          <input
+            type="text"
+            value={editDivision}
+            onChange={(e) => setEditDivision(e.target.value)}
+            className={FIELD_INPUT_CLS}
+          />
+        </label>
+        <label className="block min-w-0">
+          <span className={FIELD_LABEL_CLS}>จังหวัด</span>
+          <select
+            value={editProvince}
+            onChange={(e) => setEditProvince(e.target.value)}
+            className={FIELD_SELECT_CLS}
+          >
+            <option value="">— จังหวัดเดิม —</option>
+            {(provinces ?? []).map((p) => (
+              <option key={p.code} value={p.code}>{p.name_th}</option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <div className="grid grid-cols-2 gap-2">
+        <label className="block min-w-0">
+          <span className={FIELD_LABEL_CLS}>รหัสผ่านใหม่</span>
+          <input
+            type="password"
+            value={editPassword}
+            onChange={(e) => setEditPassword(e.target.value)}
+            placeholder="เว้นว่างหากไม่เปลี่ยน"
+            autoComplete="new-password"
+            className={FIELD_INPUT_CLS}
+          />
+        </label>
+      </div>
+      <div className="flex items-center justify-between gap-2 mt-4 pb-3 border-b border-gray-300">
         <button
           type="button"
           onClick={() => removeOfficer(o)}
@@ -365,11 +383,11 @@ export default function OfficerPage() {
                 <table className="hidden md:table w-full table-fixed text-left border-collapse">
                   <thead className={THEAD_CLS}>
                     <tr className="text-accent text-sm">
-                      <th title="ชื่อ / ชื่อผู้ใช้" className="px-3 py-2 font-medium w-[34%]">ชื่อ / ชื่อผู้ใช้</th>
-                      <th title="สังกัด" className="px-3 py-2 font-medium w-[26%]">สังกัด</th>
-                      <th title="จังหวัด" className="px-3 py-2 font-medium w-[26%]">จังหวัด</th>
-                      <th title="สถานะ" className="px-3 py-2 font-medium w-[14%]">สถานะ</th>
-                      {canManage && <th className="px-3 py-2 font-medium w-20"></th>}
+                      <th title="ชื่อ / ชื่อผู้ใช้" className="px-3 py-2 font-medium">ชื่อ / ชื่อผู้ใช้</th>
+                      <th title="สังกัด" className="px-3 py-2 font-medium">สังกัด</th>
+                      <th title="จังหวัด" className="px-3 py-2 font-medium">จังหวัด</th>
+                      <th title="สถานะ" className="px-3 py-2 font-medium w-36">สถานะ</th>
+                      {canManage && <th className="px-3 py-2 font-medium w-24"></th>}
                     </tr>
                   </thead>
                   <tbody>
@@ -419,7 +437,7 @@ export default function OfficerPage() {
                               <button
                                 type="button"
                                 onClick={() => startEdit(o)}
-                                className="text-sm text-primary hover:text-brand border-2 border-flame hover:border-brand hover:bg-flame-light rounded-xl px-3 py-1.5"
+                                className="text-sm whitespace-nowrap text-primary hover:text-brand border-2 border-flame hover:border-brand hover:bg-flame-light rounded-xl px-3 py-1.5"
                               >
                                 แก้ไข
                               </button>
@@ -475,7 +493,7 @@ export default function OfficerPage() {
                           <button
                             type="button"
                             onClick={() => startEdit(o)}
-                            className="text-sm text-primary hover:text-brand border-2 border-flame hover:border-brand hover:bg-flame-light rounded-xl px-3 py-1.5"
+                            className="text-sm whitespace-nowrap text-primary hover:text-brand border-2 border-flame hover:border-brand hover:bg-flame-light rounded-xl px-3 py-1.5"
                           >
                             แก้ไข
                           </button>
