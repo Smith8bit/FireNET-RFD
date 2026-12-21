@@ -30,6 +30,8 @@ const ACTION_LABELS = {
   'dispatcher.create': 'สร้างผู้ดูแล',
   'dispatcher.update': 'แก้ไขผู้ดูแล',
   'dispatcher.delete': 'ลบผู้ดูแล',
+  'region_change.self': 'ย้ายพื้นที่',
+  // Pre-self-service approval flow; kept so older log entries still read correctly.
   'region_change.request': 'ขอย้ายพื้นที่',
   'region_change.approved': 'อนุมัติย้ายพื้นที่',
   'region_change.rejected': 'ปฏิเสธย้ายพื้นที่',
@@ -59,7 +61,7 @@ const CATEGORY_LABELS = {
   fire: 'จุดไฟ',
   officer: 'เจ้าหน้าที่',
   dispatcher: 'ผู้ดูแล',
-  region_change: 'คำขอย้ายพื้นที่',
+  region_change: 'ย้ายพื้นที่',
   settings: 'การตั้งค่า',
   auth: 'บัญชีผู้ใช้',
   test: 'โหมดทดสอบ',
@@ -124,6 +126,7 @@ function summarize(item, names = {}) {
       return `${d.name ?? ''}`.trim()
     case 'fire.cancel_booking':
       return `ยกเลิกจุดไฟ ${d.name ?? ''}${d.officer_name ? ` ของ ${d.officer_name}` : ''}`.trim()
+    case 'region_change.self':
     case 'region_change.request':
       return `${arrowFrom(d.previous_province_path)}${prov(d.province_path)}`
     case 'region_change.approved':

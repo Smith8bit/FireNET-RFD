@@ -1,7 +1,7 @@
 """WS handlers for admin CRUD over already-verified field officers.
 
-Complements pending.py (verification) and region_requests.py (self-service
-transfers): this module covers an admin directly editing, relocating, or
+Complements pending.py (verification) and router/officers/region_change.py
+(officer self-service moves): this module covers an admin directly editing, relocating, or
 removing an officer's profile.
 """
 

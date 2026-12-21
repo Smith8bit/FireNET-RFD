@@ -1,3 +1,4 @@
+import Toaster from '@/components/Toaster'
 import { useEffect, useState } from 'react'
 import { Modal, Pressable, View, type StyleProp, type ViewStyle } from 'react-native'
 import Animated, {
@@ -81,6 +82,8 @@ export default function SlideUpModal({
           </>
         )}
       </View>
+      {/* The root toast overlay sits under this native modal window, so toasts get their own host here. */}
+      <Toaster />
     </Modal>
   )
 }

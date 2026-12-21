@@ -200,12 +200,6 @@ async def lifespan(app: FastAPI):
         )
         await conn.execute(text(_AUDIT_BLOCK_FN_SQL))
         await conn.execute(text(_AUDIT_BLOCK_TRIGGER_SQL))
-        await conn.execute(
-            text(
-                "CREATE UNIQUE INDEX IF NOT EXISTS ix_region_change_one_pending "
-                "ON region_change_requests (user_id) WHERE status = 'pending'"
-            )
-        )
         # Test mode's mirror tables live in their own schema; production tables are
         # only read here (as the LIKE template), never altered.
         if settings.TEST_MODE_ALLOWED:

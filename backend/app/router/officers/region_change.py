@@ -1,55 +1,63 @@
 """
-Region-change request workflow for field officers.
+Self-service province change for field officers.
 
-Officers can request a transfer to a different province. The request is stored
-with a pending status until an admin approves or rejects it via the WebSocket
-admin flow. A unique constraint on (user_id, pending_status) prevents duplicate
-in-flight requests.
+An officer moves their own UserRegion straight to another province; there is no
+admin approval step. Every move is audited, and the user_regions NOTIFY trigger
+(ws/pg_listener.py) refreshes admin officer lists live.
 """
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...auth.authen import current_active_user
 from ...database import get_async_session
-from ...database.models import Region, RegionChangeRequest, User, UserRegion
+from ...database.models import FieldOfficer, Region, User, UserRegion
 from ...database.schemas import RegionChangeCreate, UserRole
 from ...db_control.audit import audit
+from ...db_control.permission import update_user_region
+from ...db_control.test_mode import mode_session, test_mode_on
 
 router = APIRouter()
 
 
-@router.post("/me/region-change", status_code=status.HTTP_201_CREATED)
-async def request_region_change(
+async def _holds_fire(session: AsyncSession, user_id) -> bool:
+    """True if the officer's row in ``session``'s schema has a fire booked."""
+    fire_id = (
+        await session.execute(
+            select(FieldOfficer.fire_id).where(FieldOfficer.user_id == user_id)
+        )
+    ).scalar_one_or_none()
+    return fire_id is not None
+
+
+@router.post("/me/region-change")
+async def change_region(
     body: RegionChangeCreate,
     user: User = Depends(current_active_user),
     session: AsyncSession = Depends(get_async_session),
 ) -> dict[str, str]:
     """
-    Submit a province transfer request for the calling field officer.
-
-    Validates that the requested province exists, the officer has a region record,
-    and the requested province differs from the current one. The audit entry records
-    both the target and source province paths to support rollback tracking.
-
-    A DB unique constraint enforces only one pending request per officer; IntegrityError
-    is caught and surfaced as 409 to avoid a read-then-write TOCTOU race.
+    Move the calling field officer to another province immediately.
 
     Args:
-        body:    RegionChangeCreate with `province_code` (str) of the target province.
-        user:    Authenticated field officer making the request.
-        session: Async DB session.
+        body:    RegionChangeCreate with `province_code` of the target province.
+        user:    Authenticated field officer.
+        session: Async DB session (production tables).
 
     Returns:
-        {"id": str, "status": str, "province": str (Thai name)}
+        {"province": str (Thai name)}
 
     Raises:
         HTTPException(400): Province code invalid, or officer already in that province.
+        HTTPException(403): Officer not verified yet (moving would reroute their
+                            verification to another province's admins).
         HTTPException(404): Officer has no UserRegion record.
-        HTTPException(409): A pending request already exists for this officer.
+        HTTPException(409): Officer holds a fire (real, or a drill booking while
+                            Test mode is on); release or resolve it first.
     """
+    if not user.is_verified:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "account not verified")
     province = (
         await session.execute(
             select(Region).where(
@@ -71,12 +79,14 @@ async def request_region_change(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "field officer record not found")
     if ur.region_id == province.id:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "already in this province")
-    previous = (
-        await session.execute(select(Region).where(Region.id == ur.region_id))
-    ).scalar_one_or_none()
+    busy = await _holds_fire(session, user.id)
+    if not busy and test_mode_on():
+        async with mode_session() as test_session:
+            busy = await _holds_fire(test_session, user.id)
+    if busy:
+        raise HTTPException(status.HTTP_409_CONFLICT, "release your current fire first")
 
-    req = RegionChangeRequest(user_id=user.id, requested_region_id=province.id)
-    session.add(req)
+    previous = await session.get(Region, ur.region_id)
     detail: dict[str, str] = {
         "province_code": province.code,
         "province_path": str(province.path),
@@ -84,57 +94,22 @@ async def request_region_change(
     if previous is not None:
         detail["previous_province_code"] = previous.code
         detail["previous_province_path"] = str(previous.path)
+    # ponytail: no row lock; a booking landing between the check and the commit
+    # still slips through. Lock the FieldOfficer row if that ever shows up.
+    await update_user_region(
+        session,
+        user_id=user.id,
+        old_region_id=ur.region_id,
+        ur_obj=ur,
+        region_id=province.id,
+    )
     audit(
         session,
         actor=user,
-        action="region_change.request",
+        action="region_change.self",
         entity_type="user",
         entity_id=str(user.id),
         detail=detail,
     )
-    try:
-        await session.commit()
-    except IntegrityError:
-        # Unique constraint on pending requests — another request was submitted concurrently.
-        await session.rollback()
-        raise HTTPException(status.HTTP_409_CONFLICT, "a request is already pending")
-    return {"id": str(req.id), "status": req.status, "province": province.name_th}
-
-
-@router.get("/me/region-change")
-async def my_region_change(
-    user: User = Depends(current_active_user),
-    session: AsyncSession = Depends(get_async_session),
-) -> dict | None:
-    """
-    Return the most recent region-change request for the calling officer.
-
-    Returns the latest request regardless of status (pending, approved, rejected)
-    so the mobile app can display both in-progress and historical decisions.
-
-    Args:
-        user:    Authenticated field officer.
-        session: Async DB session.
-
-    Returns:
-        Request dict with id, status, province name, and timestamps; or None if no requests exist.
-    """
-    row = (
-        await session.execute(
-            select(RegionChangeRequest, Region.name_th)
-            .join(Region, Region.id == RegionChangeRequest.requested_region_id)
-            .where(RegionChangeRequest.user_id == user.id)
-            .order_by(RegionChangeRequest.created_at.desc())
-            .limit(1)
-        )
-    ).first()
-    if row is None:
-        return None
-    req, province = row
-    return {
-        "id": str(req.id),
-        "status": req.status,
-        "province": province,
-        "created_at": req.created_at.isoformat(),
-        "decided_at": req.decided_at.isoformat() if req.decided_at else None,
-    }
+    await session.commit()
+    return {"province": province.name_th}

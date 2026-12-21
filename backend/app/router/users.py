@@ -77,6 +77,7 @@ async def get_my_profile(
         "is_verified": user.is_verified,
         "name": name,
         "home": region_view(region_code),
+        "province_code": region_code,
         "is_admin": await is_admin_user(user, session),
         "is_field_officer": await is_field_officer(user, session),
         "permissions": sorted(await user_permissions(user, session)),

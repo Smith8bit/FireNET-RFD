@@ -28,12 +28,10 @@ from ..ws.fire_status import handle_cancel_false_fire, handle_false_fire
 from ..ws.officers import (
     handle_appoint_officer,
     handle_cancel_booking,
-    handle_decide_region_request,
     handle_delete_officer,
     handle_list_officers,
     handle_list_officers_MAP,
     handle_list_pending,
-    handle_list_region_requests,
     handle_update_officer,
     handle_verify_officer,
 )
@@ -89,10 +87,6 @@ async def websocket_endpoint(ws: WebSocket) -> None:
                     await handle_list_pending(ws, user)
                 case "verify_officer":
                     await handle_verify_officer(ws, user, data, manager.active)
-                case "list_region_requests":
-                    await handle_list_region_requests(ws, user)
-                case "decide_region_request":
-                    await handle_decide_region_request(ws, user, data, manager.active)
                 case "update_officer":
                     await handle_update_officer(ws, user, data, manager.active)
                 case "delete_officer":

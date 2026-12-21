@@ -1,14 +1,16 @@
 import PROVINCES from '@/data/provinces.json'
 import { api } from '@/lib/api'
 import { apiErrorMessage } from '@/lib/apiError'
-import { shadows } from '@/lib/theme'
 import { toast } from '@/lib/toastStore'
 import FieldBox from '@/components/FieldBox'
 import SaveButton from '@/components/SaveButton'
+import { colors } from '@/lib/theme'
+import { useAuthSession } from '@/providers/AuthProvider'
+import { useFireStore } from '@/stores/fireStore'
 import { Ionicons } from '@expo/vector-icons'
-import { useFocusEffect } from 'expo-router'
-import { useCallback, useState } from 'react'
-import { ActivityIndicator, Pressable, ScrollView, Text } from 'react-native'
+import { router } from 'expo-router'
+import { useMemo, useState } from 'react'
+import { ScrollView, Text } from 'react-native'
 import { Dropdown } from 'react-native-element-dropdown'
 import { SafeAreaView } from 'react-native-safe-area-context'
 
@@ -16,35 +18,28 @@ const dropdownStyle = { borderWidth: 0, backgroundColor: 'transparent', paddingV
 
 const PROVINCE_ITEM_HEIGHT = 48
 
+// Thai text for the refusals the backend's POST /officers/me/region-change can return.
+const ERRORS: Record<number, string> = {
+  400: 'คุณอยู่ในจังหวัดนี้แล้ว',
+  403: 'บัญชียังไม่ได้รับการยืนยัน',
+  409: 'กรุณาปิดงานหรือยกเลิกจุดไฟที่รับไว้ก่อนย้ายพื้นที่',
+}
+
 /**
- * Lets an officer request a transfer to a different province. Requests go
- * through an admin approval step, so once one is pending this screen shows
- * status instead of the form until it's resolved server-side.
+ * Lets an officer move themselves to a different province. The move takes effect
+ * immediately (no admin approval): on success the profile and fire list reload so
+ * the map, offline pack and visible fires follow the new province.
  *
- * @returns a province picker + submit button, or a pending-request notice if one already exists
+ * @returns a province picker + submit button
  */
 export default function RegionChange() {
+  const { user, refresh } = useAuthSession()
   const [province, setProvince] = useState<string | null>(null)
-  const [pending, setPending] = useState<{ status: string; province: string } | null>(null)
+  const current = user?.province_code ?? null
+  const currentName = PROVINCES.find((p) => p.code === current)?.name_th
+  // The current province can't be a destination, so leave it out of the picker.
+  const choices = useMemo(() => PROVINCES.filter((p) => p.code !== current), [current])
   const [busy, setBusy] = useState(false)
-  const [refreshing, setRefreshing] = useState(false)
-
-  const loadPending = useCallback(
-    () =>
-      api.get('/officers/me/region-change').then((r) => {
-        setPending(r.data?.status === 'pending' ? r.data : null)
-      }).catch(() => {}),
-    [],
-  )
-
-  // Re-checks pending status every time this screen regains focus, since an admin may have
-  // approved/rejected the request while the officer was elsewhere in the app.
-  useFocusEffect(useCallback(() => { loadPending() }, [loadPending]))
-
-  const onRefresh = useCallback(() => {
-    setRefreshing(true)
-    loadPending().finally(() => setRefreshing(false))
-  }, [loadPending])
 
   const submitRegion = async () => {
     if (!province) {
@@ -54,10 +49,12 @@ export default function RegionChange() {
     setBusy(true)
     try {
       const r = await api.post('/officers/me/region-change', { province_code: province })
-      setPending({ status: 'pending', province: r.data.province })
-      toast.success('ส่งคำขอแล้ว คำขอย้ายพื้นที่จะถูกส่งให้ผู้ดูแลอนุมัติ')
-    } catch (e) {
-      toast.error(apiErrorMessage(e, 'ไม่สามารถส่งคำขอได้'))
+      await refresh()
+      useFireStore.getState().loadFires()
+      toast.success(`ย้ายไปยัง ${r.data.province} แล้ว`)
+      router.back()
+    } catch (e: any) {
+      toast.error(ERRORS[e?.response?.status] ?? apiErrorMessage(e, 'ไม่สามารถย้ายพื้นที่ได้'))
     } finally {
       setBusy(false)
     }
@@ -69,58 +66,46 @@ export default function RegionChange() {
         contentContainerStyle={{ padding: 24, paddingBottom: 48, gap: 16 }}
         keyboardShouldPersistTaps="handled"
       >
-        {pending ? (
-          <Text className="rounded-2xl bg-[#fffbeb] p-4 text-sm font-head text-[#b45309]">
-            รออนุมัติย้ายไป: {pending.province}
-          </Text>
-        ) : (
-          <>
-            <FieldBox label="จังหวัดปลายทาง">
-              <Dropdown
-                data={PROVINCES}
-                labelField="name_th"
-                valueField="code"
-                placeholder="เลือกจังหวัด..."
-                search
-                searchPlaceholder="ค้นหาจังหวัด..."
-                value={province}
-                // `item` typed `any` here because the dropdown library's generic item type doesn't infer from `data`/`valueField`.
-                onChange={(item: any) => setProvince(item.code)}
-                style={dropdownStyle}
-                selectedTextStyle={{ fontSize: 18, color: '#1A1A1A' }}
-                placeholderStyle={{ fontSize: 18, color: '#9ca3af' }}
-                inputSearchStyle={{ fontSize: 18, borderRadius: 6 }}
-                autoScroll
-                maxHeight={320}
-                activeColor="#ffebe5"
-                itemContainerStyle={{ height: PROVINCE_ITEM_HEIGHT, justifyContent: 'center' }}
-                renderItem={(item: any) => (
-                  <Text style={{ paddingHorizontal: 16, fontSize: 18, color: '#1A1A1A' }}>{item.name_th}</Text>
-                )}
-                flatListProps={{
-                  getItemLayout: (_, index) => ({
-                    length: PROVINCE_ITEM_HEIGHT,
-                    offset: PROVINCE_ITEM_HEIGHT * index,
-                    index,
-                  }),
-                }}
-              />
-            </FieldBox>
-            <Text className="text-sm font-head text-muted-foreground">คำขอจะถูกส่งให้ผู้ดูแลพื้นที่ปลายทางอนุมัติ</Text>
-            <SaveButton label="ส่งคำขอย้ายพื้นที่" onPress={submitRegion} loading={busy} />
-          </>
-        )}
+        <FieldBox label="จังหวัดปัจจุบัน">
+          <Text style={{ fontSize: 18, color: '#1A1A1A', paddingVertical: 10 }}>{currentName ?? '—'}</Text>
+        </FieldBox>
+        <Ionicons name="arrow-down" size={28} color={colors.primary} style={{ alignSelf: 'center' }} />
+        <FieldBox label="จังหวัดปลายทาง">
+          <Dropdown
+            data={choices}
+            labelField="name_th"
+            valueField="code"
+            placeholder="เลือกจังหวัด..."
+            search
+            searchPlaceholder="ค้นหาจังหวัด..."
+            value={province}
+            // `item` typed `any` here because the dropdown library's generic item type doesn't infer from `data`/`valueField`.
+            onChange={(item: any) => setProvince(item.code)}
+            style={dropdownStyle}
+            selectedTextStyle={{ fontSize: 18, color: '#1A1A1A' }}
+            placeholderStyle={{ fontSize: 18, color: '#9ca3af' }}
+            inputSearchStyle={{ fontSize: 18, borderRadius: 6 }}
+            autoScroll
+            maxHeight={320}
+            activeColor="#ffebe5"
+            itemContainerStyle={{ height: PROVINCE_ITEM_HEIGHT, justifyContent: 'center' }}
+            renderItem={(item: any) => (
+              <Text style={{ paddingHorizontal: 16, fontSize: 18, color: '#1A1A1A' }}>{item.name_th}</Text>
+            )}
+            flatListProps={{
+              getItemLayout: (_, index) => ({
+                length: PROVINCE_ITEM_HEIGHT,
+                offset: PROVINCE_ITEM_HEIGHT * index,
+                index,
+              }),
+            }}
+          />
+        </FieldBox>
+        <Text className="text-sm font-head text-muted-foreground">
+          การย้ายมีผลทันที ต้องไม่มีจุดไฟที่รับไว้อยู่
+        </Text>
+        <SaveButton label="ย้ายพื้นที่รับผิดชอบ" onPress={submitRegion} loading={busy} />
       </ScrollView>
-
-      <Pressable
-        className="absolute bottom-12 right-4 h-16 w-16 items-center justify-center rounded-full bg-secondary"
-        style={shadows.float}
-        onPress={onRefresh}
-        disabled={refreshing}
-        hitSlop={8}
-      >
-        {refreshing ? <ActivityIndicator color={'#FFFFFF'} /> : <Ionicons name="refresh" size={26} color={'#FFFFFF'} />}
-      </Pressable>
     </SafeAreaView>
   )
 }

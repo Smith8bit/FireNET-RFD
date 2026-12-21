@@ -10,4 +10,3 @@ from .management import (
     handle_update_officer,
 )
 from .pending import handle_list_pending, handle_verify_officer
-from .region_requests import handle_decide_region_request, handle_list_region_requests
