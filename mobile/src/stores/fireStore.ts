@@ -28,6 +28,8 @@ export type Fire = {
   false_alarm?: boolean
   booked: boolean
   appointed?: boolean
+  /** Display name of the admin who appointed this fire; set only when `appointed`. */
+  appointed_by?: string | null
   detected_at: string
   tumboon: string | null
   aumper: string | null
@@ -159,11 +161,7 @@ export const useFireStore = create<FireState>()(
       await api.patch('/officers/me/fire', { fire_id: null })
       set({ reservedFire: null })
       get().loadFires()
-    } catch (e) {
-      if (axios.isAxiosError(e) && e.response?.status === 403) {
-        // Admin-assigned appointments can only be released by the admin, not self-cancelled.
-        throw new Error('ไฟนี้ผู้ดูแลเป็นผู้มอบหมาย ต้องให้ผู้ดูแลยกเลิกเท่านั้น')
-      }
+    } catch {
       throw new Error('ไม่สามารถยกเลิกการจองได้ กรุณาลองใหม่อีกครั้ง')
     }
   },

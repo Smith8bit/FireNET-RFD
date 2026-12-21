@@ -34,6 +34,7 @@ class FireDetail(TypedDict):
     false_alarm: bool
     booked: bool        # True when a field officer has claimed this fire
     appointed: bool     # True when the officer has been formally dispatched
+    appointed_by: str | None  # Admin display name who appointed, when appointed
     lat: float
     lng: float
     tumboon: str | None
@@ -44,7 +45,10 @@ class FireDetail(TypedDict):
 
 
 def build_fire_detail(
-    fire: Firespot, booked: bool = True, appointed: bool = False
+    fire: Firespot,
+    booked: bool = True,
+    appointed: bool = False,
+    appointed_by: str | None = None,
 ) -> FireDetail:
     """Serialise a Firespot ORM row into a flat dict safe for JSON transport.
 
@@ -52,6 +56,7 @@ def build_fire_detail(
         fire:      SQLAlchemy Firespot instance with a PostGIS ``location`` column.
         booked:    Whether a field officer holds this fire (caller resolves this).
         appointed: Whether the officer has been formally dispatched.
+        appointed_by: Display name of the appointing admin (ignored unless appointed).
 
     Returns:
         FireDetail dict with geometry unpacked to ``lat``/``lng`` floats.
@@ -71,6 +76,7 @@ def build_fire_detail(
         "false_alarm": fire.false_alarm,
         "booked": booked,
         "appointed": appointed,
+        "appointed_by": appointed_by if appointed else None,
         "lat": pt.y,   # Shapely Point: x=lng, y=lat
         "lng": pt.x,
         "tumboon": detail.get("TUMBON"),
@@ -226,6 +232,7 @@ async def get_fires(
                 FieldOfficer.id.label("holder_id"),
                 FieldOfficer.name.label("holder_name"),
                 FieldOfficer.appointed.label("holder_appointed"),
+                FieldOfficer.appointed_by.label("holder_appointed_by"),
                 ResolverOfficer.name.label("resolver_name"),
                 FireResolution.officer_name.label("resolution_officer_name"),
             )
@@ -295,6 +302,9 @@ async def get_fires(
                     "false_alarm": row.false_alarm,
                     "booked": row.holder_id is not None,
                     "appointed": bool(row.holder_appointed),
+                    "appointed_by": (
+                        row.holder_appointed_by if row.holder_appointed else None
+                    ),
                     "holder_id": str(row.holder_id) if row.holder_id else None,
                     # Resolution officer name falls back through two sources in case the
                     # FieldOfficer row was deleted after resolution.

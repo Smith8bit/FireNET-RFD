@@ -25,6 +25,7 @@ function normalize(raw) {
     false_alarm: f.false_alarm,
     booked: f.booked,
     appointed: f.appointed,
+    appointed_by: f.appointed_by,
     holder_id: f.holder_id,
     holder_name: f.holder_name,
     lat: f.lat,

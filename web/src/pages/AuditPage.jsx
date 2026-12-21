@@ -194,7 +194,7 @@ export default function AuditPage() {
   const [action, setAction] = useState('') // string: selected category filter ('' = all)
   const [onDate, setOnDate] = useState('') // string: 'YYYY-MM-DD' date filter from the date input
   const [actorInput, setActorInput] = useState('') // string: live text of the actor search box (uncommitted)
-  const [actor, setActor] = useState('') // string: committed actor filter, applied on submit/blur
+  const [actor, setActor] = useState('') // string: committed search (actor name/username or detail), applied on submit/blur
   const [reload, setReload] = useState(0) // number: bumped to force-retrigger the fetch effect (manual "refresh")
   // The server returns the drill's own log while Test mode is on; refetch when it flips.
   const testMode = useTestMode().enabled
@@ -213,7 +213,7 @@ export default function AuditPage() {
       offset: String(page * PAGE_SIZE),
     })
     if (action) params.set('action', action)
-    if (actor) params.set('actor', actor)
+    if (actor) params.set('q', actor)
     if (onDate) {
       // Converts the local-date input into a [start-of-day, +24h) UTC ISO range for the API.
       const start = new Date(`${onDate}T00:00:00`)
@@ -285,10 +285,10 @@ export default function AuditPage() {
                 <input
                   type="text"
                   value={actorInput}
-                  title="ค้นหาด้วยชื่อผู้ใช้หรือผู้กระทำ"
+                  title="ค้นหาด้วยชื่อผู้กระทำ ชื่อผู้ใช้ หรือรายละเอียด"
                   onChange={(e) => setActorInput(e.target.value)}
                   onBlur={() => { setActor(actorInput.trim()); setPage(0) }}
-                  placeholder="ค้นหาด้วยชื่อผู้ใช้หรือผู้กระทำ…"
+                  placeholder="ค้นหาชื่อ หรือรายละเอียด…"
                   autoComplete="off"
                   className={`${INPUT_CLS} flex-1 min-w-0 text-accent`}
                 />

@@ -188,6 +188,9 @@ async def lifespan(app: FastAPI):
                 "appointed boolean NOT NULL DEFAULT false"
             )
         )
+        await conn.execute(
+            text("ALTER TABLE field_officers ADD COLUMN IF NOT EXISTS appointed_by text")
+        )
         # One-time backfill for the officer_name column just added above: copies the officer's
         # current name onto existing resolution rows so historical records display a name even
         # though the column didn't exist when they were created. Guarded by IS NULL so it's

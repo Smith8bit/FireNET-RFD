@@ -9,7 +9,7 @@ filter returns all records matching the remaining constraints.
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import func, select
+from sqlalchemy import case, exists, func, or_, select, text
 
 from ..auth import current_superuser
 from ..database.models import AuditLog, Region, User, UserRegion
@@ -21,6 +21,7 @@ router = APIRouter()
 @router.get("")
 async def list_audit(
     actor: str | None = Query(None, description="actor username substring"),
+    q: str | None = Query(None, description="actor username/name or detail substring"),
     action: str | None = None,
     entity_type: str | None = None,
     entity_id: str | None = None,
@@ -43,6 +44,9 @@ async def list_audit(
 
     Args:
         actor:       Case-insensitive substring match against the actor's email.
+        q:           Case-insensitive substring match against the actor's email,
+                     the actor's display name, or any top-level value in `detail`
+                     (fire name, officer name, ...).
         action:      Exact action string if it contains ".", otherwise prefix match.
         entity_type: Exact match on entity category (e.g. "user", "fire").
         entity_id:   Exact match on the affected entity's UUID string.
@@ -73,6 +77,23 @@ async def list_audit(
     stmt = select(AuditLog)
     if actor:
         stmt = stmt.where(AuditLog.actor_email.ilike(f"%{actor}%"))
+    if q:
+        pattern = "%" + q.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%"
+        # ponytail: top-level detail values only; nested (by_satellite) and region
+        # paths shown as Thai names in the UI aren't matched.
+        # Coerce non-object detail (JSON null) to {} so jsonb_each_text can't raise.
+        obj = case(
+            (func.jsonb_typeof(AuditLog.detail) == "object", AuditLog.detail),
+            else_=text("'{}'::jsonb"),
+        )
+        kv = func.jsonb_each_text(obj).table_valued("key", "value")
+        stmt = stmt.where(
+            or_(
+                AuditLog.actor_email.ilike(pattern, escape="!"),
+                actor_name.ilike(pattern, escape="!"),
+                exists(select(1).select_from(kv).where(kv.c.value.ilike(pattern, escape="!"))),
+            )
+        )
     if action:
         # Dot in action string → caller wants an exact action; no dot → prefix scan.
         stmt = stmt.where(

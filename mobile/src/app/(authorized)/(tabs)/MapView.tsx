@@ -104,10 +104,10 @@ const FireRow = React.memo(function FireRow({
       onPress={() => onFocus(item)}
     >
       <View className="flex-1">
-        <Text className={`text-lg  font-sans-medium ${selected ? 'text-primary' : 'text-card-foreground'}`}>
+        <Text className={`text-lg  font-sans-medium ${selected ? 'text-primary' : 'text-card-foreground'}`} numberOfLines={1} textBreakStrategy="simple">
           {item.name}
         </Text>
-        <Text className="mt-1 text-sm font-head text-gray-500" numberOfLines={1}>
+        <Text className="mt-1 text-sm font-head text-gray-500" numberOfLines={1} textBreakStrategy="simple">
           {[item.tumboon, item.aumper, item.province].filter(Boolean).join(' · ') || '-'}
         </Text>
         
@@ -408,38 +408,6 @@ export default function MapView() {
         <Ionicons name="refresh" size={26} color={'#FFFFFF'} />
       </Pressable>
 
-      <Pressable
-        className="active:opacity-70 absolute left-5 top-[86px] h-10 w-10 items-center justify-center rounded-full bg-white"
-        style={shadows.float}
-        onPress={recenter}
-      >
-        <Ionicons name="locate" size={20} color={colors.accent} />
-      </Pressable>
-
-      {/* The whole pill is the toggle: green = online, grey = offline. Same size as the satellite filter button.
-          A short side-to-side shake on tap confirms the press (skipped when the OS asks for reduced motion). */}
-      <Animated.View className="absolute right-5 top-10" style={shakeStyle}>
-        <Pressable
-          className={`active:opacity-70 h-10 w-32 items-center justify-center rounded-full ${online ? 'bg-green-600' : 'bg-gray-500'} ${toggling ? 'opacity-60' : ''}`}
-          style={shadows.float}
-          disabled={toggling}
-          onPress={() => {
-            if (!reducedMotion) {
-              shakeX.value = withSequence(
-                withTiming(-3, { duration: 40 }),
-                withTiming(3, { duration: 60 }),
-                withTiming(-2, { duration: 60 }),
-                withTiming(2, { duration: 60 }),
-                withTiming(0, { duration: 40 }),
-              )
-            }
-            toggleOnline(!online)
-          }}
-        >
-          <Text className="text-sm font-sans-semibold text-white">{online ? 'ออนไลน์' : 'ออฟไลน์'}</Text>
-        </Pressable>
-      </Animated.View>
-
       {/* Starts collapsed to a thin handle (index 0, 5%) so the map is the focus until a fire is picked or the user drags it open (60%). */}
       <BottomSheet
         ref={bottomSheetRef}
@@ -486,40 +454,77 @@ export default function MapView() {
         />
       </BottomSheet>
 
-      {/* Satellite filter dropdown, top-left; the locate button sits under it, so the open menu covers that button.
-          Android stacks views by elevation before render order, and the buttons above carry elevation 4 (shadows.float),
-          so the backdrop and the menu set elevation (and zIndex for iOS) above that: taps on the open menu
-          or anywhere outside it can't reach the locate button behind. */}
+      {/* Left control column, top to bottom: online toggle, satellite filter, locate. One flex column with a fixed gap,
+          so spacing doesn't depend on rem math (NativeWind's native rem is 14px, so h-10 is 35px, not 40px).
+          Android stacks views by elevation before render order, and the buttons carry elevation 4 (shadows.float),
+          so the backdrop and this column set elevation (and zIndex for iOS) above that: while the filter menu is
+          open, taps outside it hit the backdrop and close it. */}
       {filterOpen && (
         <Pressable className="absolute inset-0" style={{ zIndex: 10, elevation: 10 }} onPress={() => setFilterOpen(false)} />
       )}
-      <View className="absolute left-5 top-10 items-start" style={{ zIndex: 20, elevation: 20 }}>
+      <View className="absolute left-5 top-10 items-start gap-1.5" style={{ zIndex: 20, elevation: 20 }}>
+        {/* The whole pill is the toggle: green = online, grey = offline. Same size as the satellite filter button.
+            A short side-to-side shake on tap confirms the press (skipped when the OS asks for reduced motion). */}
+        <Animated.View style={shakeStyle}>
+          <Pressable
+            className={`active:opacity-70 h-10 w-32 items-center justify-center rounded-full ${online ? 'bg-green-600' : 'bg-gray-500'} ${toggling ? 'opacity-60' : ''}`}
+            style={shadows.float}
+            disabled={toggling}
+            onPress={() => {
+              if (!reducedMotion) {
+                shakeX.value = withSequence(
+                  withTiming(-3, { duration: 40 }),
+                  withTiming(3, { duration: 60 }),
+                  withTiming(-2, { duration: 60 }),
+                  withTiming(2, { duration: 60 }),
+                  withTiming(0, { duration: 40 }),
+                )
+              }
+              toggleOnline(!online)
+            }}
+          >
+            <Text className="text-sm font-sans-semibold text-white">{online ? 'ออนไลน์' : 'ออฟไลน์'}</Text>
+          </Pressable>
+        </Animated.View>
+
+        {/* Satellite filter; the open menu stays in the flow (pushing locate down) because Android ignores taps on
+            absolute children that hang outside their parent's bounds. */}
+        <View>
+          <Pressable
+            className="active:opacity-70 h-10 w-32 flex-row items-center justify-center gap-1 rounded-full bg-white"
+            style={shadows.float}
+            onPress={() => setFilterOpen((v) => !v)}
+          >
+            <Text className="text-sm font-sans-semibold text-accent">{satelliteFilter || 'ทั้งหมด'}</Text>
+            <Ionicons name={filterOpen ? 'chevron-up' : 'chevron-down'} size={14} color={colors.accent} />
+          </Pressable>
+          {filterOpen && (
+            <View className="mt-2 w-32 overflow-hidden rounded-2xl bg-white py-1" style={shadows.float}>
+              <Text className="px-3 pb-1 pt-1.5 text-xs font-head text-gray-500">ดาวเทียม</Text>
+              {SATELLITE_OPTIONS.map(([value, label]) => (
+                <Pressable
+                  key={value}
+                  className={`active:opacity-70 flex-row items-center justify-between gap-2 px-3 py-2.5 ${satelliteFilter === value ? 'bg-flame-light' : ''}`}
+                  onPress={() => {
+                    setSatelliteFilter(value)
+                    setFilterOpen(false)
+                  }}
+                >
+                  <Text className={`text-sm font-sans-semibold ${satelliteFilter === value ? 'text-primary' : 'text-card-foreground'}`}>{label}</Text>
+                  {satelliteFilter === value && <Ionicons name="checkmark" size={16} color="#FF4000" />}
+                </Pressable>
+              ))}
+            </View>
+          )}
+        </View>
+
         <Pressable
-          className="active:opacity-70 h-10 w-32 flex-row items-center justify-center gap-1 rounded-full bg-white"
+          className="active:opacity-70 h-10 w-10 items-center justify-center rounded-full bg-white"
           style={shadows.float}
-          onPress={() => setFilterOpen((v) => !v)}
+          onPress={recenter}
         >
-          <Text className="text-sm font-sans-semibold text-accent">{satelliteFilter || 'ทั้งหมด'}</Text>
-          <Ionicons name={filterOpen ? 'chevron-up' : 'chevron-down'} size={14} color={colors.accent} />
+          <Ionicons name="locate" size={20} color={colors.accent} />
         </Pressable>
-        {filterOpen && (
-          <View className="mt-2 w-32 overflow-hidden rounded-2xl bg-white py-1" style={shadows.float}>
-            <Text className="px-3 pb-1 pt-1.5 text-xs font-head text-gray-500">ดาวเทียม</Text>
-            {SATELLITE_OPTIONS.map(([value, label]) => (
-              <Pressable
-                key={value}
-                className={`active:opacity-70 flex-row items-center justify-between gap-2 px-3 py-2.5 ${satelliteFilter === value ? 'bg-flame-light' : ''}`}
-                onPress={() => {
-                  setSatelliteFilter(value)
-                  setFilterOpen(false)
-                }}
-              >
-                <Text className={`text-sm font-sans-semibold ${satelliteFilter === value ? 'text-primary' : 'text-card-foreground'}`}>{label}</Text>
-                {satelliteFilter === value && <Ionicons name="checkmark" size={16} color="#FF4000" />}
-              </Pressable>
-            ))}
-          </View>
-        )}
       </View>
     </GestureHandlerRootView>
   )

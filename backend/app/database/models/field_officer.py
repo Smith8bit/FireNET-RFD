@@ -29,6 +29,9 @@ class FieldOfficer(Base):
     )
     name: Mapped[str | None] = mapped_column(Text, nullable=True)
     appointed: Mapped[bool] = mapped_column(default=False, server_default="false")
+    # Display-name snapshot of the admin who appointed; only meaningful while
+    # `appointed` is true (left stale otherwise, overwritten on next appointment).
+    appointed_by: Mapped[str | None] = mapped_column(Text, nullable=True)
     active: Mapped[bool] = mapped_column(default=False)
     # Geography (spherical) not Geometry (planar) — gives accurate metre-based
     # distance calculations across lat/lon without projection errors.

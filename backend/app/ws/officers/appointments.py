@@ -22,6 +22,7 @@ from ...db_control.audit import audit
 from ...db_control.permission import has_perm, is_admin_user
 from ...db_control.push import send_push
 from ...db_control.test_mode import mode_session, test_mode_on
+from ..fire_status import _actor_display_name
 from ..manager import Connection
 from ._helpers import admin_covers_path
 
@@ -143,6 +144,8 @@ async def handle_appoint_officer(
                 return
         officer.fire_id = fire_id
         officer.appointed = True
+        admin_name = await _actor_display_name(session, admin)
+        officer.appointed_by = admin_name
         audit(
             session,
             actor=admin,
@@ -174,7 +177,7 @@ async def handle_appoint_officer(
                 session,
                 notify_user_id,
                 title=_drill_title("ได้รับมอบหมายงานใหม่", drill),
-                body=f"คุณได้รับมอบหมายให้ดูแลไฟ: {fire_name}",
+                body=f"{admin_name} มอบหมายให้คุณดูแลไฟ: {fire_name}",
                 data={"type": "fire_appointment", "fire_id": str(fire_id)},
             )
             await session.commit()
